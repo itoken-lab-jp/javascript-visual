@@ -24,6 +24,11 @@
 20. ガント：タスク（＋フェーズ）＋ 開始・終了の日付（＋進捗）
 21. スモールマルチプル：分ける列（国など）＋ 項目（月など）＋ 数値 1 つ
 22. 範囲を拡大する時系列：日付 ＋ 数値 1 つ
+23. なげなわ選択の散布図：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ。3 つ目で点の大きさ）
+24. 経営サマリー：「行の階層（小計あり）」に 区分（地域など）→ 日付（月まで展開）、「値」に 売上・計画・計画比 のメジャー
+25. 予実の損益：並び順 ＋ 科目 ＋ 区分（収益・費用）＋ 数値（計画・実績の順に 2 つ）
+26. 現場の監視：対象（ラインなど）＋ 日時 ＋ 数値 1 つ（稼働率など）
+27. 分析の作業台：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ）
 
 ## 集合縦棒
 
@@ -1501,4 +1506,1124 @@ if (va.unitText) svg.append("text").attr("x", 2).attr("y", TOP - 8).style("font"
 svg.append("g").attr("transform", `translate(0,${bottom})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((ctx.width - LEFT) / 90))).tickSizeOuter(0))
   .call(g => g.selectAll("text").style("font", F.axis.css).attr("fill", F.axis.color)).call(g => g.selectAll("line,path").attr("stroke", th.line));
 svg.append("path").attr("d", d3.line().x(r => x(r[date.name])).y(r => y(r[val.name] ?? 0))(shown)).attr("fill", "none").call(ctx.paint, val.name, "line").attr("stroke-width", 2);
+```
+
+## なげなわ選択の散布図
+
+必要なフィールド：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ。3 つ目で点の大きさ）
+
+```js
+// なげなわ選択の散布図：点の無い所をドラッグして自由な形で囲むと、内側の点を選択し、ほかのビジュアルを絞り込む。
+// 標準の散布図の四角形のなげなわ選択と同じく、Shift を押したまま囲むと追加、Ctrl を押したまま囲むと選択を切り替える（選択済みの点は外れる）。
+// 点のクリック・空いた所のクリックで解除・Ctrl+Shift+C・右クリックのメニュー・ツールヒントは散布図と同じ。
+// 列：詳細（文字の列）1 つ、凡例（文字の列、任意）、数値を 横・縦 の順に 2 つ（3 つ目を追加すると点の大きさ）
+const [cat, grp] = ctx.data.columns.filter(c => !c.isMeasure);
+const [xc, yc, sc] = ctx.data.columns.filter(c => c.isMeasure);
+if (!cat || !yc) return ctx.message("詳細（文字の列）と、数値を 横・縦 の順に 2 つ追加してください");
+const th = ctx.theme, F = ctx.fonts;
+const keyOf = r => grp ? ctx.format(r[grp.name], grp.name) : xc.name;
+let rows = ctx.data.rows.filter(r => r[xc.name] != null && r[yc.name] != null);
+const legend = grp ? ctx.legend([...new Set(rows.map(keyOf))].map(k => ({ key: k, color: ctx.color(k) })), { title: grp.name }) : null;
+if (legend) rows = rows.filter(r => !legend.isHidden(keyOf(r)));
+const chart = ctx.xy({
+  top: legend ? legend.height : 0,
+  x: { min: d3.min(rows, r => r[xc.name]), max: d3.max(rows, r => r[xc.name]), column: xc.name },
+  y: { min: d3.min(rows, r => r[yc.name]), max: d3.max(rows, r => r[yc.name]), column: yc.name },
+});
+const { plot, svg, x, y } = chart;
+const size = sc ? d3.scaleSqrt().domain([0, d3.max(rows, r => Math.abs(r[sc.name] ?? 0)) || 1]).range([3, 24]) : () => 6;
+const radiusOf = r => sc ? size(Math.abs(r[sc.name] ?? 0)) : 6;
+const label = r => `${ctx.format(r[cat.name], cat.name)} ${xc.name} ${ctx.format(r[xc.name], xc.name)}、${yc.name} ${ctx.format(r[yc.name], yc.name)}`;
+
+// なげなわ選択を受ける面（点より下）。点の上で押したときは点の選択になる
+const hit = plot.append("rect").attr("x", chart.left).attr("y", chart.top).attr("width", Math.max(0, chart.right - chart.left))
+  .attr("height", Math.max(0, chart.bottom - chart.top)).attr("fill", "transparent").style("cursor", "crosshair").style("touch-action", "none");
+
+// 選択したときの囲み（選択が残っている間は、囲んだ形を薄く残す。Shift・Ctrl で重ねた囲みも）
+if (!ctx.hasSelection()) ctx.state.lassos = null;
+(ctx.state.lassos ?? []).forEach(poly => plot.append("path").attr("d", `M${poly.join("L")}Z`).attr("fill", th.text).attr("fill-opacity", 0.04)
+  .attr("stroke", th.text).attr("stroke-opacity", 0.35).attr("stroke-dasharray", "4 3").style("pointer-events", "none"));
+
+// 点（大きい点を先に描画し、小さい点が隠れないようにする）
+[...rows].sort((a, b) => radiusOf(b) - radiusOf(a)).forEach(r => {
+  plot.append("circle").attr("cx", x(r[xc.name])).attr("cy", y(r[yc.name])).attr("r", radiusOf(r))
+    .call(ctx.paint, keyOf(r)).attr("fill-opacity", sc ? 0.7 : 1).attr("stroke", ctx.highContrast ? th.text : th.background)
+    .attr("opacity", ctx.isSelected(r) ? 1 : 0.4)
+    .on("click", e => { ctx.state.lassos = null; ctx.select(r, e); })
+    .on("contextmenu", e => ctx.contextMenu(r, e))
+    .on("mousemove", e => ctx.tooltip(r, e)).on("mouseleave", () => ctx.hideTooltip())
+    .call(sel => ctx.keyboard(sel, r, label(r)));
+});
+
+// ドラッグ中の線（点線が流れる）
+const ink = plot.append("g").style("pointer-events", "none");
+let pts = null;
+hit.on("pointerdown", e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  hit.node().setPointerCapture(e.pointerId);
+  pts = [d3.pointer(e, plot.node())];
+  ink.selectAll("*").remove();
+  ink.append("path").attr("class", "area").attr("fill", th.text).attr("fill-opacity", 0.06);
+  ink.append("path").attr("class", "edge").attr("fill", "none").attr("stroke", th.text).attr("stroke-width", 1.5)
+    .attr("stroke-dasharray", "5 4").attr("stroke-linejoin", "round")
+    .append("animate").attr("attributeName", "stroke-dashoffset").attr("from", 0).attr("to", -18).attr("dur", "0.8s").attr("repeatCount", "indefinite");
+  ctx.hideTooltip();
+});
+hit.on("pointermove", e => {
+  if (!pts) return;
+  const p = d3.pointer(e, plot.node()), q = pts[pts.length - 1];
+  if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 3) return;
+  pts.push(p);
+  const d = `M${pts.join("L")}`;
+  ink.select(".edge").attr("d", d);
+  ink.select(".area").attr("d", `${d}Z`);
+});
+const finish = e => {
+  if (!pts) return;
+  const poly = pts;
+  pts = null;
+  ink.selectAll("*").remove();
+  const [x0, x1] = d3.extent(poly, p => p[0]), [y0, y1] = d3.extent(poly, p => p[1]);
+  if (poly.length < 3 || (x1 - x0 < 6 && y1 - y0 < 6)) return; // 動かしていなければクリック（空いた所のクリックで選択を解除）
+  // ドラッグのあとに来るクリックで選択が外れないように、この 1 回だけ止める
+  const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+  const inside = rows.filter(r => d3.polygonContains(poly, [x(r[xc.name]), y(r[yc.name])]));
+  const toggle = e.ctrlKey || e.metaKey, add = !toggle && e.shiftKey;
+  const keep = (toggle || add) && ctx.hasSelection();
+  // Shift はまだ選んでいない点だけを足す（選んである点を Ctrl 付きで渡すと外れる）。Ctrl はそのまま渡して切り替える
+  const targets = add && keep ? inside.filter(r => !ctx.isSelected(r)) : inside;
+  if (!targets.length) { if (!keep) { ctx.state.lassos = null; ctx.clearSelection(); } return; }
+  const shape = poly.map(p => p.map(v => Math.round(v)));
+  ctx.state.lassos = keep ? [...(ctx.state.lassos ?? []), shape] : [shape];
+  // ctx.select は Ctrl（⌘）のイベントのときだけ今の選択に足すので、Shift のときは Ctrl のイベントとして渡す
+  ctx.select(targets, keep ? { ctrlKey: true, stopPropagation() {} } : e);
+};
+hit.on("pointerup", finish).on("pointercancel", () => { pts = null; ink.selectAll("*").remove(); });
+
+// 右上の案内：何件を選んでいるか・解除のボタン（選択が無ければ操作の案内）
+const chosen = ctx.hasSelection() ? rows.filter(r => ctx.isSelected(r)).length : 0;
+const chip = d3.select(ctx.el).style("position", "relative").append("div")
+  .style("position", "absolute").style("right", `${ctx.width - chart.right}px`).style("top", `${chart.top + 4}px`)
+  .style("display", "flex").style("align-items", "center").style("gap", "8px").style("padding", "4px 6px 4px 10px")
+  .style("font", F.label.css).style("color", th.text).style("background", th.background)
+  .style("border", `1px solid ${th.line}`).style("border-radius", "4px")
+  .style("box-shadow", ctx.highContrast ? null : "0 0 2px rgba(0,0,0,.12), 0 2px 4px rgba(0,0,0,.14)");
+if (!ctx.responsive.labels) chip.style("display", "none"); // 小さい枠では出さない
+if (chosen) {
+  chip.append("span").html(ctx.html`<b>${chosen}</b> 件を選択`);
+  chip.append("button").text("解除").attr("title", "選択を解除（Ctrl+Shift+C）")
+    .style("font", F.label.css).style("color", th.text).style("background", "transparent").style("border", `1px solid ${th.line}`)
+    .style("border-radius", "4px").style("padding", "1px 8px").style("cursor", "pointer")
+    .on("click", e => { e.stopPropagation(); ctx.state.lassos = null; ctx.clearSelection(); });
+} else {
+  chip.style("padding", "4px 10px").style("pointer-events", "none").style("color", th.muted).style("box-shadow", null)
+    .text("ドラッグで囲んで選択・Shift で追加");
+}
+```
+
+## 経営サマリー
+
+必要なフィールド：「行の階層（小計あり）」に 区分（地域など）→ 日付（月まで展開）、「値」に 売上・計画・計画比 のメジャー
+
+```js
+// 経営サマリー（テンプレート。Web の管理画面の作法を Fluent 2 の見た目で）：左のナビ・上のバー（期間の切り替え）・KPI カード・
+// 主役の推移・棒つきのランキング・状況のバッジつきの明細を、1 つのビジュアルの中に置く。ナビの項目ごとに画面を切り替える。
+// フィールド：「行の階層（小計あり）」に 区分の列（例：地域）→ 日付の列の順、「値」にメジャー（例：売上・計画・計画比）。
+// 日付は、月初の日付の列・ふつうの日付の列・自動の日付の階層（年・四半期・月・日）のどれでもよい。月ごとにまとめる（階層は月まで展開する）。
+// KPI の値は Power BI が計算した合計（比のメジャーも合う）。期間を絞ったときと区分を複数選んだときは月の値を足す（比は分子と分母を足してから割る）。
+// 区分のボタンとランキングを押すと、ほかのビジュアルも絞り込む。期間の切り替えはこのビジュアルの中だけに効く。
+// 幅で KPI を 4 → 2 列、カードを 2 → 1 列にし、スマホほどの幅（480px 未満）ではナビを下のタブにする。
+
+// ---- 設定（ここだけ直せば使い回せる）----
+const TITLE = "経営サマリー";
+const ACTUAL = "売上", PLAN = "計画";             // 推移の縦棒と点線にするメジャー
+const KPIS = [                                   // KPI カード（4 つまでが読みやすい）
+  { measure: "売上", vs: "計画" },                // vs：説明の行で比べる相手
+  { measure: "計画" },
+  { measure: "計画比", ratio: ["売上", "計画"], good: 1 },   // ratio：複数の月・区分は「分子の合計 ÷ 分母の合計」。good：この値以上なら良い
+];
+const PERIODS = [{ key: "3", label: "3か月", n: 3 }, { key: "6", label: "6か月", n: 6 }, { key: "all", label: "すべて" }];
+const TOP = 5;                                    // ランキングに出す数（「すべて表示」で全部）
+const PAGES = [
+  { key: "home", label: "ホーム", icon: "home" },
+  { key: "trend", label: "推移", icon: "chart" },
+  { key: "rank", label: "ランキング", icon: "rank" },
+  { key: "detail", label: "明細", icon: "table" },
+];
+
+// ---- 見た目（Fluent 2：角 4・8px、影 shadow4・16、線 neutralStroke2、選択の印は 3px の線）----
+const th = ctx.theme, F = ctx.fonts, hc = ctx.highContrast;
+const accent = hc ? th.text : ctx.color(0);
+const mix = t => d3.interpolateRgb(th.background, th.text)(t);
+const subtle = mix(0.04), hover = mix(0.07), stroke = hc ? th.text : mix(0.12);
+const soft = c => hc ? th.background : d3.interpolateRgb(th.background, c)(0.14);
+const phone = ctx.width < 480;
+const st = ctx.state;
+const navOpen = !phone && (st.navOpen ?? ctx.width >= 900);
+const page = PAGES.some(p => p.key === st.page) ? st.page : PAGES[0].key;
+const font = `"Segoe UI", "Segoe UI Web (West European)", ${F.label.family}`;
+const shadow = n => hc ? "none" : `0 0 2px rgba(0,0,0,.12),0 ${n / 2}px ${n}px rgba(0,0,0,.14)`;
+const mainW = ctx.width - (phone ? 0 : navOpen ? 200 : 48);
+const kpiCols = !phone && mainW >= KPIS.length * 180 ? KPIS.length : mainW < 360 ? 1 : Math.min(2, KPIS.length);   // 4 → 2 → 1 列（2 列で余った 1 枚は横いっぱい）
+const twoCols = mainW >= 720;
+// forced-color-adjust:none：Windows のハイコントラストは HTML の背景の色を消す（棒が消える）。色は ctx.theme のハイコントラストの色を使う
+const css = `
+.app{position:absolute;inset:0;forced-color-adjust:none;display:flex;flex-direction:${phone ? "column-reverse" : "row"};font-family:${font};color:${th.text};background:${subtle};font-size:14px}
+.nav{${phone ? `height:56px;flex-direction:row;justify-content:space-around;border-top:1px solid ${stroke}` : `width:${navOpen ? 200 : 48}px;flex-direction:column;border-right:1px solid ${stroke}`};background:${th.background};display:flex;padding:4px;gap:2px;box-sizing:border-box;overflow:hidden;flex:none}
+.item{position:relative;display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;border-radius:4px;border:0;background:none;color:${th.text};font:inherit;cursor:pointer;text-align:left;white-space:nowrap}
+.nav.phone .item{flex-direction:column;justify-content:center;gap:2px;height:48px;flex:1;font-size:11px;padding:0}
+.item:hover{background:${hover}}
+button:focus-visible{outline:2px solid ${th.text};outline-offset:-2px}
+.item[aria-current=page]{background:${phone ? "none" : hover};font-weight:600;color:${phone && !hc ? accent : th.text}}
+.nav:not(.phone) .item[aria-current=page]::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:${accent}}
+.item svg{flex:none}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.top{height:48px;display:flex;align-items:center;gap:12px;padding:0 ${phone ? 12 : 16}px;background:${th.background};border-bottom:1px solid ${stroke};flex:none}
+.title{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.muted{color:${th.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spacer{flex:1}
+.btn{height:32px;padding:0 12px;border-radius:4px;border:1px solid ${stroke};background:${th.background};color:${th.text};font:inherit;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+.btn:hover{background:${hover}}
+.seg{display:flex;border:1px solid ${stroke};border-radius:4px;overflow:hidden;flex:none;background:${th.background}}
+.seg button{height:30px;padding:0 ${phone ? 8 : 10}px;border:0;background:none;color:${th.text};font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid ${stroke}}
+.seg button:hover{background:${hover}}
+.seg button[aria-pressed=true]{background:${soft(accent)};color:${hc ? th.text : accent};font-weight:600;${hc ? "text-decoration:underline" : ""}}
+.body{flex:1;overflow:auto;padding:${phone ? 12 : 16}px;display:flex;flex-direction:column;gap:12px}
+.banner{flex:none;padding:8px 12px;border-radius:4px;background:${soft(th.badText)};border:1px solid ${hc ? th.text : "transparent"};font-size:13px}
+.chips{display:flex;${phone ? "flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none" : "flex-wrap:wrap"};gap:8px;align-items:center;flex:none}
+.chip{height:${phone ? 36 : 28}px;padding:0 ${phone ? 16 : 12}px;border-radius:18px;border:1px solid ${stroke};background:${th.background};color:${th.text};font:inherit;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;flex:none}
+.chip:hover{background:${hover}}
+.chip[aria-pressed=true]{background:${soft(accent)};border-color:${accent};color:${hc ? th.text : accent};font-weight:600}
+.card{background:${th.background};border-radius:8px;box-shadow:${shadow(4)};border:${hc ? `1px solid ${th.text}` : "0"};padding:12px 16px;min-width:0;display:flex;flex-direction:column}
+.card h3{margin:0 0 8px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:12px;min-height:30px}
+.card h3 .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis{display:grid;grid-template-columns:repeat(${kpiCols},minmax(0,1fr));gap:12px;flex:none}
+.kpi:last-child:nth-child(odd){grid-column:${kpiCols === 2 ? "1 / -1" : "auto"}}
+.kpi{padding:${phone ? "10px 12px" : "12px 16px"}}
+.kpi .head{display:flex;align-items:center;gap:8px;min-width:0}
+.kpi .label{color:${th.muted};font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .value{font-size:${phone ? 22 : 26}px;font-weight:600;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.kpi .note{font-size:12px;color:${th.muted};margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 6px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;flex:none;border:1px solid ${hc ? th.text : "transparent"}}
+.row2{display:grid;grid-template-columns:${twoCols ? "2fr 1fr" : "1fr"};gap:12px;flex:none}
+.legend{display:flex;gap:12px;font-size:12px;color:${th.muted};font-weight:400}
+.legend span{display:flex;align-items:center;gap:4px}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:${th.muted};font-size:13px;text-align:center;min-height:80px;padding:8px}
+.empty b{color:${th.text};font-size:14px}
+.rank{display:flex;flex-direction:column;gap:2px}
+.rank button{display:grid;grid-template-columns:20px minmax(3em,1fr) auto;align-items:center;column-gap:8px;row-gap:4px;padding:6px 8px;border:0;border-radius:4px;background:none;color:${th.text};font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.rank button:hover{background:${hover}}
+.rank button[aria-pressed=true]{background:${soft(accent)}}
+.rank .no{color:${th.muted};font-size:12px;text-align:right}
+.rank .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank .v{font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank .track{grid-column:2 / 4;height:6px;border-radius:3px;background:${hc ? th.background : mix(0.08)};border:${hc ? `1px solid ${th.text}` : "0"};position:relative}
+.rank .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:${accent}}
+.rank .mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:${th.text}}
+.link{border:0;background:none;color:${hc ? th.text : accent};font:inherit;font-size:13px;cursor:pointer;padding:4px 0;text-decoration:underline;align-self:flex-start}
+.menu{position:absolute;right:16px;top:44px;min-width:200px;background:${th.background};border-radius:8px;box-shadow:${shadow(16)};padding:4px;z-index:3;border:${hc ? `1px solid ${th.text}` : "0"}}
+.menu .item{height:32px;width:100%}
+.menu hr{border:0;border-top:1px solid ${stroke};margin:4px 0}
+.tip{position:absolute;pointer-events:none;background:${th.background};border-radius:4px;box-shadow:${shadow(8)};border:${hc ? `1px solid ${th.text}` : "0"};padding:6px 10px;font-size:12px;z-index:4;white-space:nowrap}
+.tbl{overflow:auto;flex:1;min-height:0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid ${stroke};text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{color:${th.muted};font-weight:600;position:sticky;top:0;background:${th.background}}
+tr.total td{font-weight:600;border-top:1px solid ${th.text}}
+`;
+const ICONS = {
+  menu: "M3 5h14M3 10h14M3 15h14",
+  home: "M3 9l7-6 7 6v8h-5v-5H8v5H3z",
+  chart: "M3 17h14M5 14V9M9 14V5M13 14v-7",
+  rank: "M3 5h10M3 10h14M3 15h7",
+  table: "M3 4h14v12H3zM3 8h14M3 12h14M8 4v12",
+  star: "M10 2.5l2.3 4.7 5.2.8-3.8 3.6.9 5.1L10 14.3l-4.6 2.4.9-5.1-3.8-3.6 5.2-.8z",
+  filter: "M3 4h14l-5.5 6.5V16l-3 1.5v-7z",
+  info: "M10 18a8 8 0 100-16 8 8 0 000 16zM10 9v5M10 6v.1",
+};
+const icon = (name, size = 20) => ctx.html.raw(`<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`);
+
+// ---- 骨組み（データが足りないときも枠は出し、中に何を追加するかを書く）----
+const root = d3.select(ctx.el).append("div").attr("class", "app");
+root.on("click", e => e.preventDefault());   // 枠の中のクリックで、ボタンの選択が外れないように
+root.append("style").text(css);
+const tip = root.append("div").attr("class", "tip").style("display", "none");
+const showTip = (e, html) => {
+  const box = ctx.el.getBoundingClientRect();
+  tip.style("display", null).html(html);
+  const w = tip.node().offsetWidth, h = tip.node().offsetHeight;
+  tip.style("left", `${Math.max(4, Math.min(e.clientX - box.left + 12, ctx.width - w - 4))}px`).style("top", `${Math.max(4, e.clientY - box.top - h - 8)}px`);
+};
+const hideTip = () => tip.style("display", "none");
+
+const nav = root.append("nav").attr("class", phone ? "nav phone" : "nav").attr("aria-label", "ナビゲーション");
+if (!phone) nav.append("button").attr("class", "item").attr("title", navOpen ? "折りたたむ" : "展開する").attr("aria-expanded", String(navOpen))
+  .html(ctx.html`${icon("menu")}`).on("click", () => ctx.save("navOpen", !navOpen));
+PAGES.forEach(p => nav.append("button").attr("class", "item").attr("aria-current", p.key === page ? "page" : null).attr("title", p.label)
+  .html(ctx.html`${icon(p.icon)}${navOpen || phone ? ctx.html`<span>${p.label}</span>` : ""}`)
+  .on("click", () => { if (p.key !== page) ctx.save("page", p.key); }));
+const main = root.append("div").attr("class", "main");
+const top = main.append("header").attr("class", "top");
+top.append("div").attr("class", "title").text(phone ? PAGES.find(p => p.key === page).label : TITLE);
+if (!phone && mainW >= 560) top.append("div").attr("class", "muted").text(`/ ${PAGES.find(p => p.key === page).label}`);
+top.append("div").attr("class", "spacer");
+const body = main.append("div").attr("class", "body");
+const emptyState = (parent, title, text) => parent.append("div").attr("class", "empty").html(ctx.html`${icon("info", 24)}<b>${title}</b><span>${text}</span>`);
+
+// ---- データ ----
+const tree = ctx.data.tree;
+const measures = ctx.data.columns.filter(c => c.isMeasure).map(c => c.name);
+const need = [ACTUAL, PLAN, ...KPIS.map(k => k.measure)].filter((m, i, a) => !measures.includes(m) && a.indexOf(m) === i);
+if (!tree || !tree.children.length) return void emptyState(body.append("div").attr("class", "card").style("flex", "1"), "データを追加してください",
+  "「行の階層（小計あり）」に区分の列（地域など）→ 日付の列（月）を、「値」にメジャーを追加します");
+if (need.length) return void emptyState(body.append("div").attr("class", "card").style("flex", "1"), `メジャー「${need.join("」「")}」がありません`,
+  `「値」に追加するか、コードの冒頭の名前を合わせてください（今：${measures.join("・") || "なし"}）`);
+
+// 日付の読み取り。月初や日ごとの日付の列・「2026/04」のような年月・日付の階層（年 → 四半期 → 月 → 日）から、年月を読む。
+// 階層の年は 2026 という数で届くので、そのまま日付にしない（1970 年になる）。会計年度は暦の年が決まらないので読まない
+const columnOf = name => ctx.data.columns.find(c => c.name === name);
+const isYear = n => /(年|year)$/i.test(n.column) && !/会計|fiscal/i.test(n.column) && /^(19|20)\d{2}年?$/.test(String(n.value));
+const EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const monthNo = n => {
+  if (!/(月|月番号|month)$/i.test(n.column) || /会計|fiscal/i.test(n.column)) return null;
+  const s = String(n.value), m = /^\d{1,2}月?$/.test(s) ? parseInt(s, 10) : EN.indexOf(s.slice(0, 3).toLowerCase()) + 1;
+  return m >= 1 && m <= 12 ? m : null;
+};
+const yearMonth = (n, year) => {
+  if (n.value == null) return null;
+  if (n.value instanceof Date || columnOf(n.column)?.type === "date") { const d = new Date(n.value); return isNaN(d) ? null : { t: +new Date(d.getFullYear(), d.getMonth(), 1), day: d.getDate() }; }
+  const ym = /^((?:19|20)\d{2})[年/.-]?(\d{1,2})月?$/.exec(String(n.value)), y = ym ? +ym[1] : year, m = ym ? +ym[2] : year ? monthNo(n) : null;
+  return m >= 1 && m <= 12 ? { t: +new Date(y, m - 1, 1), day: null } : null;
+};
+const found = { leaves: false, year: false, blank: false, unread: false, column: "", asIs: true };
+// 区分の下の、月の節点（値は Power BI の小計）を集める。日の段まで展開されていても、月の節点で止める
+const monthNodes = (node, year, out) => {
+  node.children.forEach(c => {
+    found.leaves = true;
+    const at = yearMonth(c, year);
+    if (at) {
+      if (at.day !== 1) found.asIs = false;
+      found.column = c.column;
+      return out.push({ t: at.t, node: c });
+    }
+    const y = isYear(c) ? parseInt(c.value, 10) : year;
+    if (y) found.year = true;
+    if (c.children.length) monthNodes(c, y, out);
+    else if (c.value == null) found.blank = true;
+    else found.unread = true;
+  });
+  return out;
+};
+const monthsOf = new Map(tree.children.map(s => [s, monthNodes(s, null, [])]));
+const HOW = "ビジュアルの見出しの「階層内で 1 レベル下をすべて展開」（二股の下向き矢印）を、月が出るまで押します";
+const levelNames = ctx.data.columns.filter(c => !c.isMeasure).map(c => c.name).join("・");
+const guide = (title, text) => emptyState(body.append("div").attr("class", "card").style("flex", "1"), title, text);
+if (tree.children.every(s => isYear(s) || yearMonth(s, null))) return void guide("区分が表示されていません",
+  `「行の階層（小計あり）」の先頭に区分の列（地域など）、次に日付の列を追加します。「次のレベルに移動」を押したときは、「ドリルアップ」で戻してから、${HOW}`);
+if (!found.leaves || (found.unread && found.year)) return void guide("月まで展開してください", HOW);
+if (found.unread || ![...monthsOf.values()].some(l => l.length)) return void guide("区分の下の列を日付として読み取れません",
+  `今の行の階層：${levelNames}。区分の次に、日付の列か日付の階層を追加します（年度と月だけでは、暦の年が決まりません）`);
+if (found.blank) body.append("div").attr("class", "banner").text("日付が空白の行があります。全期間の合計には含まれ、月別には含まれません");
+if (!ctx.data.complete) body.append("div").attr("class", "banner").text("行が多いため、Power BI が途中までしか渡していません。数字は一部です");
+
+const segName = tree.children[0].column;
+// 月初の日付の列なら列の名前と書式のまま、ほかは「2026年4月」と書く
+const monthCol = found.asIs ? columnOf(found.column) : null, monthName = monthCol?.name ?? "月";
+const monthText = t => monthCol ? ctx.format(t, monthCol.name) : d3.timeFormat("%Y年%-m月")(t);
+const segments = tree.children;                    // 区分の節点（値は Power BI の小計）
+// 保存した押し方は、実際に選択が残っているときだけ使う（開き直したときなど、選択が消えていれば「すべて」）
+const chips = ctx.hasSelection() ? (Array.isArray(st.chips) ? st.chips : []).filter(k => segments.some(s => s.name === k)) : [];
+const chosen = chips.length ? segments.filter(s => chips.includes(s.name)) : segments;
+const kpiDef = name => KPIS.find(k => k.measure === name);
+// 節点の組の値：1 つなら Power BI の値そのまま。複数なら足す（比は分子と分母を足してから割る）
+const valueOf = (nodes, m) => {
+  if (!nodes.length) return null;
+  if (nodes.length === 1) return nodes[0].values[m] ?? null;
+  const r = kpiDef(m)?.ratio, sum = k => nodes.some(n => n.values[k] != null) ? d3.sum(nodes, n => n.values[k]) : null;   // すべて空白なら空白（0 にしない）
+  if (!r) return sum(m);
+  const a = sum(r[0]), b = sum(r[1]);
+  return a != null && b ? a / b : null;
+};
+// 月の並び（区分をまたいで同じ月をまとめる）と、期間
+const allTimes = [...new Set(segments.flatMap(s => monthsOf.get(s).map(d => d.t)))].sort((a, b) => a - b);
+const period = PERIODS.find(p => p.key === st.period) ?? PERIODS[PERIODS.length - 1];
+const n = Math.min(period.n ?? allTimes.length, allTimes.length);
+const inPeriod = new Set(allTimes.slice(-n));
+const prevTimes = period.n && allTimes.length >= n * 2 ? new Set(allTimes.slice(-n * 2, -n)) : null;
+const wholeRange = n === allTimes.length;
+// 区分の組・期間の値。全期間でそのままなら Power BI の小計を使う
+const nodesIn = (segs, times) => segs.flatMap(s => monthsOf.get(s).filter(d => times.has(d.t)).map(d => d.node));
+const valueIn = (segs, m, times = inPeriod) => times === inPeriod && wholeRange ? valueOf(segs.length === segments.length ? [tree] : segs, m) : valueOf(nodesIn(segs, times), m);
+const months = allTimes.map(t => { const nodes = nodesIn(chosen, new Set([t])); return { t: new Date(t), nodes, on: inPeriod.has(t), a: valueOf(nodes, ACTUAL), p: valueOf(nodes, PLAN) }; });
+const periodText = wholeRange ? `${months.length}か月` : `直近${n}か月`;
+
+// 値の書き方：金額は書式の単位（百万円など）、比は書式の % のまま。
+// 単位は画面全体で 1 つ（KPI・推移・ランキング・明細で「1.09億」と「百万」が混ざらないように）。月の値から選び、合計もその単位で書く
+const unit = ctx.unit(d3.max(months, d => Math.max(Math.abs(d.a ?? 0), Math.abs(d.p ?? 0))) || 1, { column: ACTUAL, decimals: 2 });
+const show = (v, m) => v == null ? "—" : kpiDef(m)?.ratio ? ctx.format(v, m) : unit.label(v) + unit.text.replace(/^[万億千百]+/, "");
+const showMonth = show;
+const kRatio = KPIS.find(k => k.ratio);
+// 良い・悪いは表示した桁で比べる（99.96% は 100.0% と出るので良い側）
+const isGood = (v, m) => { const g = kpiDef(m)?.good; return g == null || v == null ? null : Math.round(v * 1000) / 1000 >= g; };
+const toneColor = ok => ok == null || hc ? th.text : ok ? th.goodText : th.badText;
+const badge = (parent, text, ok, arrow) => parent.append("span").attr("class", "badge")
+  .style("color", toneColor(ok)).style("background", ok == null || hc ? mix(hc ? 0 : 0.06) : soft(ok ? th.goodText : th.badText))
+  .text(`${arrow ?? ""}${text}`);
+
+// ---- 上のバー：期間の切り替え・ビュー ----
+const periodBar = parent => {
+  const g = parent.append("div").attr("class", "seg").attr("role", "group").attr("aria-label", "期間");
+  PERIODS.forEach(p => g.append("button").attr("aria-pressed", String(p.key === period.key)).text(p.label)
+    .attr("title", p.n ? `直近${p.n}か月（前の${p.n}か月と比べる）` : "受け取ったすべての月")
+    .on("click", () => { if (p.key !== period.key) ctx.save("period", p.key); }));
+};
+if (!phone) periodBar(top);
+// ビューのメニュー（区分・期間・画面の組を保存して呼び出す）。Esc で閉じ、↑↓ で動く
+const viewBtn = top.append("button").attr("class", "btn").attr("aria-haspopup", "menu").attr("aria-expanded", "false").attr("title", "ビュー")
+  .html(ctx.html`${icon("star", 16)}${phone || mainW < 640 ? "" : "ビュー"}`);
+const views = Array.isArray(st.views) ? st.views : [];
+const menu = main.append("div").attr("class", "menu").attr("role", "menu").style("display", "none");
+const items = () => menu.selectAll("button").nodes();
+const setMenu = open => {
+  menu.style("display", open ? null : "none");
+  viewBtn.attr("aria-expanded", String(open));
+  if (open) items()[0]?.focus(); else viewBtn.node().focus();
+};
+viewBtn.on("click", e => { e.stopPropagation(); setMenu(menu.style("display") === "none"); });
+menu.on("keydown", e => {
+  const list = items(), i = list.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.preventDefault(); setMenu(false); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); list[(i + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]?.focus(); }
+});
+const applyChips = next => next.length ? ctx.select(segments.filter(s => next.includes(s.name)).flatMap(s => s.rows)) : ctx.clearSelection();
+views.forEach(v => menu.append("button").attr("class", "item").attr("role", "menuitem").html(ctx.html`${icon("star", 16)}${v.name}`)
+  .on("click", () => { setMenu(false); ctx.save("chips", v.chips); ctx.save("page", v.page); ctx.save("period", v.period); applyChips(v.chips); }));
+if (views.length) menu.append("hr");
+menu.append("button").attr("class", "item").attr("role", "menuitem").text("今の表示を保存")
+  .on("click", () => {
+    setMenu(false);
+    const name = `${PAGES.find(p => p.key === page).label}：${chips.length ? chips.join("・") : "すべて"}・${period.label}`;
+    ctx.save("views", [...views.filter(v => v.name !== name), { name, chips, page, period: period.key }]);
+  });
+if (views.length) menu.append("button").attr("class", "item").attr("role", "menuitem").text("保存したビューを消す")
+  .on("click", () => { setMenu(false); ctx.save("views", []); });
+
+// 区分のボタン（どの画面でも上に出す。スマホは期間の切り替えもここ）
+const bar = body.append("div").attr("class", "chips").attr("role", "group").attr("aria-label", segName);
+if (phone) periodBar(bar);
+else bar.append("span").style("color", th.muted).style("display", "flex").html(ctx.html`${icon("filter", 16)}`);
+bar.append("button").attr("class", "chip").attr("aria-pressed", String(!chips.length)).text("すべて")
+  .on("click", () => { ctx.save("chips", []); applyChips([]); });
+segments.forEach(s => bar.append("button").attr("class", "chip").attr("aria-pressed", String(chips.includes(s.name)))
+  .html(ctx.html`${chips.includes(s.name) ? "✓ " : ""}${s.name}`)
+  .on("click", () => {
+    const next = chips.includes(s.name) ? chips.filter(x => x !== s.name) : [...chips, s.name];
+    ctx.save("chips", next);
+    applyChips(next);
+  }));
+
+// ---- 部品 ----
+const card = (parent, title, extra) => {
+  const c = parent.append("div").attr("class", "card");
+  const h = c.append("h3");
+  h.append("span").attr("class", "name").text(title);
+  if (extra) { h.append("span").attr("class", "spacer"); extra(h); }
+  return c;
+};
+// KPI カード：値・前の期間との増減のバッジ・1 行の説明・小さな折れ線（期間の月を濃く）
+const kpiCards = parent => {
+  const box = parent.append("div").attr("class", "kpis");
+  KPIS.forEach(k => {
+    const v = valueIn(chosen, k.measure);
+    const c = box.append("div").attr("class", "card kpi");
+    const head = c.append("div").attr("class", "head");
+    head.append("span").attr("class", "label").text(`${k.measure}${chips.length ? `（${chips.join("・")}）` : ""}`);
+    if (prevTimes) {
+      const pv = valueIn(chosen, k.measure, prevTimes), d = ctx.diff(v, pv, { column: k.measure });
+      const up = (d.diff ?? 0) > 0, flat = !d.diff;
+      // 増減の色は「良い向き」の KPI だけ（計画のように良し悪しの無い数は色なし）
+      const ok = flat || !(k.vs || k.good != null) ? null : up;
+      const text = k.ratio ? d.diffText : d.rateText;
+      if (text && text !== "-") badge(head, text, ok, flat ? "→ " : up ? "↗ " : "↘ ").attr("title", `前の${n}か月と比べて`);
+    }
+    c.append("div").attr("class", "value").style("color", toneColor(isGood(v, k.measure))).text(show(v, k.measure));
+    // 説明の行：相手と比べた一言（無ければ期間）
+    let note = periodText;
+    if (k.vs) {
+      const p = valueIn(chosen, k.vs), d = ctx.diff(v, p, { column: k.measure });
+      note = d.rate == null ? `${k.vs}なし` : `${k.vs}を ${d.rateText.replace(/^[+-]/, "")} ${d.rate >= 0 ? "上回る" : "下回る"}`;
+    } else if (k.good != null && v != null) note = isGood(v, k.measure) ? `目標 ${ctx.format(k.good, k.measure)} を達成` : `目標 ${ctx.format(k.good, k.measure)} に届かない`;
+    c.append("div").attr("class", "note").text(note).attr("title", note);
+    const ys = months.map(m => valueOf(m.nodes, k.measure));
+    if (months.length > 1 && ys.some(y => y != null)) {
+      const sx = d3.scaleLinear().domain([0, months.length - 1]).range([1, 99]);
+      const sy = d3.scaleLinear().domain(d3.extent(ys.filter(y => y != null))).nice().range([21, 3]);
+      const line = d3.line().defined(y => y != null).x((_, i) => sx(i)).y(y => sy(y));
+      const svg = c.append("svg").attr("viewBox", "0 0 100 24").attr("preserveAspectRatio", "none").style("width", "100%").style("height", "24px").style("display", "block").style("margin-top", "6px").attr("aria-hidden", "true");
+      const first = months.findIndex(m => m.on);
+      svg.append("path").attr("d", line(ys)).attr("fill", "none").attr("stroke", hc ? th.text : mix(0.3)).attr("stroke-width", 1.5).attr("vector-effect", "non-scaling-stroke");
+      svg.append("path").attr("d", line(ys.map((y, i) => i >= first ? y : null))).attr("fill", "none").attr("stroke", accent).attr("stroke-width", 2).attr("vector-effect", "non-scaling-stroke");
+    }
+  });
+};
+const legend = h => {
+  const l = h.append("span").attr("class", "legend");
+  l.append("span").html(ctx.html`<svg width="10" height="10"><rect width="10" height="10" rx="2" fill="${accent}"/></svg>${ACTUAL}`);
+  l.append("span").html(ctx.html`<svg width="16" height="10"><line x1="0" x2="16" y1="5" y2="5" stroke="${th.text}" stroke-width="2" stroke-dasharray="4 3"/></svg>${PLAN}`);
+};
+// 推移：実績の縦棒（期間の外は薄く）と計画の点線。マウスを乗せると月の値
+const trendChart = (c, h) => {
+  if (months.every(d => d.a == null)) return emptyState(c, "この期間のデータはありません", "期間か区分のボタンを変えてください");
+  const holder = c.append("div").style("position", "relative").style("flex", "1").style("min-height", `${h}px`);
+  const w = Math.max(160, holder.node().clientWidth), hh = Math.max(h, holder.node().clientHeight);
+  const svg = holder.append("svg").attr("width", w).attr("height", hh).style("display", "block");
+  const x = d3.scaleBand().domain(months.map(d => +d.t)).range([48, w - 4]).padding(0.3);
+  const y = d3.scaleLinear().domain([0, d3.max(months, d => Math.max(d.a ?? 0, d.p ?? 0)) || 1]).nice(4).range([hh - 20, 6]);
+  const yUnit = ctx.unit(y.domain()[1], { column: ACTUAL, fixed: unit.word || "なし" });
+  y.ticks(4).forEach(t => {
+    svg.append("line").attr("x1", 48).attr("x2", w - 4).attr("y1", y(t)).attr("y2", y(t)).attr("stroke", stroke).attr("stroke-opacity", hc ? 1 : 0.8);
+    svg.append("text").attr("x", 42).attr("y", y(t) + 4).attr("text-anchor", "end").style("font", F.axis.css).attr("fill", th.muted).text(yUnit.label(t));
+  });
+  const first = months.find(d => d.on);
+  if (!wholeRange && first) svg.append("rect").attr("x", x(+first.t) - x.step() * x.padding() / 2).attr("width", w - 4 - x(+first.t) + x.step() * x.padding() / 2)
+    .attr("y", 0).attr("height", hh - 20).attr("fill", hc ? "none" : mix(0.035)).attr("stroke", hc ? th.text : "none").attr("stroke-dasharray", "2 2");
+  const every = Math.ceil(months.length / Math.max(1, Math.floor(w / 44)));
+  months.forEach((d, i) => {
+    const g = svg.append("g");
+    g.append("rect").attr("x", x(+d.t) - x.step() * x.padding() / 2).attr("width", x.step()).attr("y", 0).attr("height", hh - 20).attr("fill", "transparent");
+    g.append("path").attr("d", ctx.barPath({ x: x(+d.t), y: y(d.a ?? 0), width: x.bandwidth(), height: y(0) - y(d.a ?? 0), corner: "round", end: "top" }))
+      .attr("fill", d.on || hc ? accent : mix(0.25)).attr("fill-opacity", hc && !d.on ? 0.4 : 1);
+    if (i % every === 0) svg.append("text").attr("x", x(+d.t) + x.bandwidth() / 2).attr("y", hh - 4).attr("text-anchor", "middle").style("font", F.axis.css).attr("fill", th.muted).text(d3.timeFormat("%-m月")(d.t));
+    g.on("mousemove", e => {
+      const r = kRatio ? valueOf(d.nodes, kRatio.measure) : null;
+      showTip(e, ctx.html`<b>${monthText(d.t)}</b><br>${ACTUAL} ${showMonth(d.a, ACTUAL)}<br>${PLAN} ${showMonth(d.p, PLAN)}${kRatio ? ctx.html`<br><span style="color:${toneColor(isGood(r, kRatio.measure))}">${kRatio.measure} ${showMonth(r, kRatio.measure)}</span>` : ""}`);
+    }).on("mouseleave", hideTip);
+  });
+  svg.append("path").attr("d", d3.line().defined(d => d.p != null).x(d => x(+d.t) + x.bandwidth() / 2).y(d => y(d.p))(months)).attr("fill", "none").attr("stroke", th.text).attr("stroke-width", 2).attr("stroke-dasharray", "4 3").attr("pointer-events", "none");
+};
+// ランキング：名前・細い棒（縦の線は計画）・値・計画比のバッジ。押すとその区分で絞り込む（もう一度押すと解除）
+const ranking = (c, limit) => {
+  const list = segments.map(s => ({ s, a: valueIn([s], ACTUAL), p: valueIn([s], PLAN), r: kRatio ? valueIn([s], kRatio.measure) : null }))
+    .filter(d => d.a != null).sort((x, y) => y.a - x.a);
+  if (!list.length) return emptyState(c, "この期間のデータはありません", "期間を変えてください");
+  const max = d3.max(list, d => Math.max(d.a, d.p ?? 0)) || 1;
+  // 単位は画面と同じ。狭い列なので、単位で割って 100 以上なら小数なし・10 以上なら 1 桁にして名前の幅を残す
+  const big = max / unit.divisor, ru = ctx.unit(max, { column: ACTUAL, fixed: unit.word || "なし", decimals: big >= 100 ? 0 : big >= 10 ? 1 : 2 });
+  const rankShow = v => ru.label(v) + ru.text.replace(/^[万億千百]+/, "");
+  const box = c.append("div").attr("class", "rank");
+  const showAll = st.rankAll === true;
+  list.slice(0, showAll ? list.length : limit).forEach((d, i) => {
+    const on = chips.includes(d.s.name);
+    const b = box.append("button").attr("aria-pressed", String(on)).attr("title", `${d.s.name}で絞り込む`)
+      .on("click", () => { const next = on && chips.length === 1 ? [] : [d.s.name]; ctx.save("chips", next); applyChips(next); })
+      .on("mousemove", e => showTip(e, ctx.html`<b>${d.s.name}</b>（${periodText}）<br>${ACTUAL} ${show(d.a, ACTUAL)}<br>${PLAN} ${show(d.p, PLAN)}`))
+      .on("mouseleave", hideTip);
+    b.append("span").attr("class", "no").text(i + 1);
+    b.append("span").attr("class", "nm").text(d.s.name);
+    const v = b.append("span").attr("class", "v").style("display", "flex").style("gap", "6px").style("align-items", "center");
+    v.append("span").text(rankShow(d.a));
+    if (kRatio && d.r != null) badge(v, ctx.format(d.r, kRatio.measure), isGood(d.r, kRatio.measure));
+    const tr = b.append("span").attr("class", "track");
+    tr.append("span").attr("class", "fill").style("width", `${(d.a / max) * 100}%`).style("opacity", !chips.length || on ? 1 : 0.4);
+    if (d.p != null) tr.append("span").attr("class", "mark").style("left", `calc(${(d.p / max) * 100}% - 1px)`);
+  });
+  if (list.length > limit) c.append("button").attr("class", "link").text(showAll ? "上位だけ表示" : `すべて表示（${list.length}）`)
+    .on("click", () => ctx.save("rankAll", !showAll));
+};
+// 明細：タブで月別・区分別。状況のバッジ（達成・未達）。最後に合計
+const detail = c => {
+  const tab = st.tab === "seg" ? "seg" : "month";
+  const tabs = c.select("h3").append("span").attr("class", "seg").attr("role", "tablist");
+  [["month", "月別"], ["seg", `${segName}別`]].forEach(([k, label]) => tabs.append("button").attr("role", "tab").attr("aria-selected", String(k === tab)).attr("aria-pressed", String(k === tab)).text(label)
+    .on("click", () => { if (k !== tab) ctx.save("tab", k); }));
+  const cols = [ACTUAL, PLAN, ...(kRatio ? [kRatio.measure] : [])];
+  const lines = tab === "month"
+    ? months.filter(d => d.on).map(d => ({ name: monthText(d.t), nodes: d.nodes }))
+    : chosen.map(s => ({ name: s.name, nodes: wholeRange ? [s] : nodesIn([s], inPeriod) }));
+  if (!lines.some(l => l.nodes.length)) return emptyState(c, "この期間のデータはありません", "期間か区分のボタンを変えてください");
+  const u = tab === "month" ? showMonth : show;
+  const status = v => { const ok = isGood(v, kRatio?.measure); return ok == null ? "" : ctx.html`<span class="badge" style="color:${toneColor(ok)};background:${hc ? th.background : soft(ok ? th.goodText : th.badText)}">${ok ? "達成" : "未達"}</span>`; };
+  const cell = (v, m) => ctx.html`<td style="color:${toneColor(isGood(v, m))}">${u(v, m)}</td>`;
+  const total = valueIn(chosen, ACTUAL), totalR = kRatio ? valueIn(chosen, kRatio.measure) : null;
+  c.append("div").attr("class", "tbl").html(ctx.html`<table><thead><tr><th>${tab === "month" ? monthName : segName}</th>${cols.map(m => ctx.html`<th>${m}</th>`)}${kRatio ? ctx.html`<th>状況</th>` : ""}</tr></thead><tbody>${
+    lines.map(l => ctx.html`<tr><td>${l.name}</td>${cols.map(m => cell(valueOf(l.nodes, m), m))}${kRatio ? ctx.html`<td>${status(valueOf(l.nodes, kRatio.measure))}</td>` : ""}</tr>`)
+  }<tr class="total"><td>合計</td>${cols.map(m => cell(m === ACTUAL ? total : valueIn(chosen, m), m))}${kRatio ? ctx.html`<td>${status(totalR)}</td>` : ""}</tr></tbody></table>`);
+};
+
+// ---- 画面ごとの中身 ----
+const trendTitle = `${ACTUAL}と${PLAN}の推移`;
+if (page === "home") {
+  kpiCards(body);
+  if (phone) ranking(card(body, `${segName}のランキング`), TOP);
+  else {
+    trendChart(card(body, trendTitle, legend), 160);
+    const row = body.append("div").attr("class", "row2");
+    detail(card(row, "明細").style("max-height", "320px"));
+    ranking(card(row, `${segName}のランキング`), TOP);
+  }
+} else if (page === "trend") {
+  trendChart(card(body, trendTitle, legend).style("flex", "1"), 200);
+} else if (page === "rank") {
+  ranking(card(body, `${segName}のランキング（${ACTUAL}・縦の線は${PLAN}）`), segments.length);
+} else {
+  detail(card(body, "明細").style("flex", "1").style("min-height", "0"));
+}
+```
+
+## 予実の損益
+
+必要なフィールド：並び順 ＋ 科目 ＋ 区分（収益・費用）＋ 数値（計画・実績の順に 2 つ）
+
+```js
+// 予実の損益（テンプレート）：左に予実表（計画・実績・差・比、差は良い・悪いの色と棒）、右に計画の営業利益から実績へ動いた分の
+// ウォーターフォール（科目ごとの差が利益をどれだけ押し上げ・押し下げたか）。上の「見通し」で売上・費用を ±% 動かすと、
+// 実績を見通しに置き換えて組み直す（ビジュアルの中だけの試算。データは変わらない）。科目の行を押すと、ほかのビジュアルも絞り込む。
+// 列：並び順（数の列。任意）、科目、区分（「収益」か「費用」）、数値を 計画・実績 の順に 2 つ
+const REVENUE = "収益";       // 区分の値のうち、利益に足す側。それ以外は費用として引く
+const RESULT = "営業利益";    // ウォーターフォールの両端の名前
+// 見出しの名前：暗黙の集計の「計画 の合計」は「計画」と書く
+const nameOf = c => c.name.replace(/ の(合計|平均|最小値|最大値)$/, "").replace(/^(Sum|Average|Min|Max) of /, "");
+// 列の見分け：数の列は既定で「合計」になり、並び順もメジャーとして届く（「並び順 の合計」）。追加した順だけで選ぶと並び順を計画と取り違えるので、
+// 名前と「集計しない」かどうかで並び順を外し、計画・実績も名前で分かれば名前で選ぶ。決められないときは描かずに知らせる
+const numbers = ctx.data.columns.filter(c => c.type === "number");
+const isOrder = c => /(順|順序|順番|番号|コード|ソート|sort|order|index|code|no\.?)$/i.test(nameOf(c));
+const measures = numbers.filter(c => c.isMeasure && !isOrder(c));
+const amounts = measures.length >= 2 ? measures : numbers.filter(c => !isOrder(c));
+const ORDER = numbers.find(isOrder) ?? numbers.find(c => !amounts.includes(c));
+const named = re => { const hit = amounts.filter(c => re.test(nameOf(c)) && !/[比率差%]/.test(nameOf(c))); return hit.length === 1 ? hit[0] : null; };
+let planC = named(/計画|予算|目標|plan|budget|target/i), actC = named(/実績|actual/i);
+if (amounts.length === 2 && !(planC && actC)) {
+  // 片方だけ名前で分かれば残りがもう片方。どちらも分からなければ 計画・実績 の順
+  if (planC || actC) { planC ??= amounts.find(c => c !== actC); actC ??= amounts.find(c => c !== planC); } else [planC, actC] = amounts;
+}
+const texts = ctx.data.columns.filter(c => !c.isMeasure && c.type !== "number");
+if (texts.length < 2 || amounts.length < 2) return ctx.message("科目・区分（収益か費用）の列と、数値を 計画・実績 の順に 2 つ追加してください（並び順の列もあれば追加）");
+if (!planC || !actC || planC === actC) return ctx.message(`計画と実績の列を判別できません（数値：${amounts.map(nameOf).join("・")}）。数値は計画・実績の 2 つだけにするか、名前に「計画」「実績」を付けてください`);
+// 区分は「収益」（無ければ「費用」）の値がある列。科目より先に追加しても取り違えない
+const has = (c, v) => ctx.data.rows.some(r => r[c.name] === v);
+const kind = [...texts].reverse().find(c => has(c, REVENUE)) ?? texts.find(c => has(c, "費用"));
+if (ctx.data.rows.length && !kind) return ctx.message(`区分の列に「${REVENUE}」がありません。売上などの科目の区分を「${REVENUE}」にするか、コードの先頭の REVENUE を区分の値に合わせてください`);
+if (!kind) return ctx.message("データがありません");
+const acc = texts.find(c => c !== kind);
+const planName = nameOf(planC);
+const th = ctx.theme, F = ctx.fonts, hc = ctx.highContrast;
+// 並び順の列があればその順、無ければ受け取った順（Power BI は名前の順で渡すので、並び順の列を追加する）
+const rows = ORDER ? [...ctx.data.rows].sort((a, b) => (a[ORDER.name] ?? 0) - (b[ORDER.name] ?? 0)) : ctx.data.rows;
+const sign = r => r[kind.name] === REVENUE ? 1 : -1;
+const st = ctx.state;
+st.rev ??= 0; st.cost ??= 0;
+
+const draw = () => {
+  d3.select(ctx.el).selectAll("*").remove();
+  const whatIf = st.rev !== 0 || st.cost !== 0;
+  const actual = r => (r[actC.name] ?? 0) * (1 + (sign(r) > 0 ? st.rev : st.cost) / 100);
+  // 表の単位は列ごとに 1 回だけ決める（差も同じ単位で書き、行ごとに百万・億が混ざらないように）
+  const unit = ctx.unit(d3.max(rows, r => Math.max(Math.abs(r[planC.name] ?? 0), Math.abs(actual(r)))) || 1, { column: actC.name });
+  const lines = rows.map(r => {
+    const p = r[planC.name] ?? 0, a = actual(r);
+    return { r, name: ctx.format(r[acc.name], acc.name), p, a, effect: sign(r) * (a - p), d: ctx.diff(a, p, { column: actC.name, unit, better: sign(r) > 0 ? undefined : "lower" }) };
+  });
+  const profitP = d3.sum(lines, l => sign(l.r) * l.p), profitA = d3.sum(lines, l => sign(l.r) * l.a);
+  const actLabel = whatIf ? "見通し" : nameOf(actC);
+  const shadow = hc ? "none" : "0 0 2px rgba(0,0,0,.12),0 2px 4px rgba(0,0,0,.14)";
+  const app = d3.select(ctx.el).append("div").style("position", "absolute").style("inset", "0").style("display", "flex").style("flex-direction", "column")
+    .style("gap", "8px").style("forced-color-adjust", "none") // Windows のハイコントラストで差の棒（背景の色）が消えないように
+    .style("font", F.label.css).style("color", th.text).style("color-scheme", d3.hsl(th.background).l < 0.5 ? "dark" : "light");
+  app.on("click", e => e.preventDefault()); // スライダーなどのクリックで選択が外れないように
+
+  // 上：題名と見通しのスライダー
+  const top = app.append("div").style("display", "flex").style("align-items", "center").style("gap", "16px").style("flex-wrap", "wrap").style("flex", "none");
+  top.append("div").style("font-size", "14px").style("font-weight", 600).text(`${RESULT}の予実`);
+  top.append("div").style("color", th.muted).text(unit.text ? `(${unit.text})` : "");
+  top.append("div").style("flex", "1");
+  const slider = (key, label) => {
+    const g = top.append("label").style("display", "flex").style("align-items", "center").style("gap", "6px").style("white-space", "nowrap");
+    g.append("span").style("color", th.muted).text(`${label}の見通し`);
+    const out = g.append("span").style("min-width", "44px").style("text-align", "right").style("font-weight", 600);
+    const show = v => out.text(`${v > 0 ? "+" : ""}${v}%`);
+    show(st[key]);
+    g.insert("input", "span:last-child").attr("type", "range").attr("min", -20).attr("max", 20).attr("step", 1).property("value", st[key])
+      .attr("aria-label", `${label}の見通し（%）`).style("width", ctx.width >= 700 ? "96px" : "64px").style("accent-color", hc ? th.text : ctx.color(0))
+      .on("input", e => show(+e.target.value)).on("change", e => { st[key] = +e.target.value; draw(); });
+  };
+  slider("rev", "売上");
+  slider("cost", "費用");
+  if (whatIf) top.append("button").text("元に戻す").style("font", "inherit").style("color", th.text).style("background", "transparent")
+    .style("border", `1px solid ${th.line}`).style("border-radius", "4px").style("padding", "1px 8px").style("cursor", "pointer")
+    .on("click", () => { st.rev = 0; st.cost = 0; draw(); });
+
+  // KPI の帯：売上・営業利益・営業利益率（計画との差をバッジで。良い向きは緑、悪い向きは赤）
+  const revP = d3.sum(lines.filter(l => sign(l.r) > 0), l => l.p), revA = d3.sum(lines.filter(l => sign(l.r) > 0), l => l.a);
+  const kpis = app.append("div").style("display", "grid").style("gap", "12px").style("flex", "none")
+    .style("grid-template-columns", `repeat(${ctx.width >= 480 ? 3 : 1},minmax(0,1fr))`);
+  const margin = (num, den) => den ? num / den : null;
+  [
+    { label: `売上（${actLabel}）`, a: revA, p: revP },
+    { label: `${RESULT}（${actLabel}）`, a: profitA, p: profitP },
+    { label: `${RESULT}率`, a: margin(profitA, revA), p: margin(profitP, revP), rate: true },
+  ].forEach(k => {
+    const c = kpis.append("div").style("background", th.background).style("border-radius", "8px").style("box-shadow", shadow)
+      .style("border", hc ? `1px solid ${th.text}` : "0").style("padding", ctx.width >= 480 ? "8px 12px" : "4px 12px").style("min-width", "0")
+      .style("display", "flex").style("align-items", "baseline").style("gap", "8px").style("flex-wrap", "wrap");
+    c.append("div").style("color", th.muted).style("width", "100%").style("white-space", "nowrap").style("overflow", "hidden").style("text-overflow", "ellipsis").text(k.label);
+    const pct = v => v == null ? "—" : `${(v * 100).toFixed(1)}%`;
+    c.append("div").style("font-size", ctx.width >= 480 ? "22px" : "16px").style("font-weight", 600).style("white-space", "nowrap").text(k.rate ? pct(k.a) : unit.label(k.a) + unit.text.replace(/^[万億千百]+/, ""));
+    // 率は pt、金額は差と比。色は利益が増える向きが良い
+    const d = k.rate ? null : ctx.diff(k.a, k.p, { column: actC.name, unit });
+    const delta = k.rate ? (k.a == null || k.p == null ? null : (k.a - k.p) * 100) : null;
+    const text = k.rate ? (delta == null ? "" : `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}pt`) : `${d.diffText}（${d.ratioText}）`;
+    const ok = k.rate ? (delta == null || Math.abs(delta) < 0.05 ? null : delta > 0) : d.tone == null ? null : d.tone === "good";
+    const col = ok == null || hc ? th.text : ok ? th.goodText : th.badText;
+    if (text) c.append("span").style("font-size", "12px").style("font-weight", 600).style("padding", "1px 8px").style("border-radius", "10px").style("white-space", "nowrap")
+      .style("color", col).style("border", hc ? `1px solid ${th.text}` : "0")
+      .style("background", ok == null || hc ? "transparent" : d3.interpolateRgb(th.background, col)(0.14)).text(`${planName}比 ${text}`);
+  });
+
+  const body = app.append("div").style("flex", "1").style("min-height", "0").style("display", "grid").style("gap", "12px")
+    .style("grid-template-columns", ctx.width >= 760 ? "minmax(0,1.1fr) minmax(0,1fr)" : "1fr");
+  const card = () => body.append("div").style("background", th.background).style("border-radius", "8px").style("box-shadow", shadow)
+    .style("border", hc ? `1px solid ${th.text}` : "0").style("padding", "8px 12px").style("min-height", "0").style("overflow", "auto");
+
+  // 左：予実表（差の列に小さい棒。棒の長さは全科目で同じ尺度）
+  const tbl = card().append("table").style("border-collapse", "collapse").style("width", "100%");
+  const cell = (tr, text, opt = {}) => tr.append(opt.head ? "th" : "td").text(text).style("padding", "5px 6px").style("white-space", "nowrap")
+    .style("text-align", opt.left ? "left" : "right").style("border-bottom", `1px solid ${opt.strong ? th.text : th.line}`)
+    .style("font-weight", opt.head || opt.strong ? 600 : null).style("color", opt.color ?? (opt.head ? th.muted : null));
+  const hr = tbl.append("tr");
+  [acc.name, planName, actLabel, "差", "比"].forEach((t, i) => cell(hr, t, { head: true, left: i === 0 }));
+  // 差の棒：右に伸びれば実績が計画より多い。色は利益への影響（費用が増えれば赤）
+  cell(hr, "差（利益への影響）", { head: true }).style("width", "30%").style("text-align", "center");
+  const maxDiff = d3.max(lines, l => Math.abs(l.a - l.p)) || 1;
+  lines.forEach(l => {
+    const tr = tbl.append("tr").style("cursor", "pointer").style("opacity", ctx.isSelected(l.r) ? 1 : 0.4)
+      .on("click", e => ctx.select(l.r, e)).on("contextmenu", e => ctx.contextMenu(l.r, e))
+      .on("mousemove", e => ctx.tooltip(l.r, e)).on("mouseleave", () => ctx.hideTooltip());
+    ctx.keyboard(tr, l.r, `${l.name} ${planName} ${unit.label(l.p)}、${actLabel} ${unit.label(l.a)}、差 ${l.d.diffText}`);
+    cell(tr, l.name, { left: true });
+    cell(tr, unit.format(l.p));
+    cell(tr, unit.format(l.a));
+    cell(tr, l.d.diffText.replace(unit.word, ""), { color: l.d.color });
+    cell(tr, l.d.ratioText, { color: th.muted });
+    const w = Math.abs(l.a - l.p) / maxDiff * 50;
+    const bar = tr.append("td").style("border-bottom", `1px solid ${th.line}`).append("div").style("position", "relative").style("height", "10px");
+    bar.append("div").style("position", "absolute").style("left", "50%").style("top", "-3px").style("bottom", "-3px").style("border-left", `1px solid ${th.muted}`);
+    bar.append("div").style("position", "absolute").style("top", "0").style("height", "10px").style("width", `${w}%`)
+      .style(l.a >= l.p ? "left" : "right", "50%").style("background", hc ? (l.effect >= 0 ? th.text : th.background) : l.effect >= 0 ? th.good : th.bad).style("border-radius", "2px")
+      .style("border", hc && l.effect < 0 ? `1px dashed ${th.text}` : null).style("box-sizing", "border-box"); // ハイコントラストは利益を減らす差を破線の枠（ウォーターフォールと同じ）
+  });
+  const dP = ctx.diff(profitA, profitP, { column: actC.name, unit });
+  const tot = tbl.append("tr");
+  cell(tot, RESULT, { left: true, strong: true });
+  cell(tot, unit.format(profitP), { strong: true });
+  cell(tot, unit.format(profitA), { strong: true });
+  cell(tot, dP.diffText.replace(unit.word, ""), { strong: true, color: dP.color });
+  cell(tot, dP.ratioText, { strong: true, color: th.muted });
+  tot.append("td").style("border-bottom", `1px solid ${th.text}`);
+
+  // 右：計画の営業利益 → 科目ごとの差の影響 → 実績（見通し）の営業利益
+  const wf = card().style("position", "relative").style("overflow", "hidden"); // ハイコントラストの枠の 1px でスクロールバーが出ないように
+  wf.append("div").style("font-weight", 600).style("margin-bottom", "4px").text(`${RESULT}の差の内訳`);
+  const box = wf.node().getBoundingClientRect();
+  const W = Math.max(200, box.width - 24), H = Math.max(140, box.height - 40);
+  const bars = [{ name: planName, from: 0, to: profitP, total: true }];
+  let run = profitP;
+  lines.forEach(l => { if (Math.round(l.effect) !== 0) { bars.push({ name: l.name, from: run, to: run + l.effect, r: l.r }); run += l.effect; } });
+  bars.push({ name: actLabel, from: 0, to: profitA, total: true });
+  const va = ctx.valueAxis({ min: d3.min(bars, b => Math.min(b.from, b.to)), max: d3.max(bars, b => Math.max(b.from, b.to)), length: H - 48 - 26, size: F.axis.size, column: actC.name });
+  const left = va.width + 10, bottom = H - 48;
+  const svg = wf.append("svg").attr("width", W).attr("height", H).style("display", "block");
+  const xs = d3.scaleBand().domain(bars.map((_, i) => i)).range([left, W - 4]).padding(0.3);
+  const ys = d3.scaleLinear().domain(va.domain).range([bottom, 26]); // 上の 26px は単位の字の分
+  va.ticks.forEach((t, k) => {
+    svg.append("line").attr("x1", left).attr("x2", W - 4).attr("y1", ys(t)).attr("y2", ys(t)).attr("stroke", th.line).attr("stroke-dasharray", t === 0 ? null : "1 3");
+    svg.append("text").attr("x", left - 6).attr("y", ys(t)).attr("dy", "0.32em").attr("text-anchor", "end").style("font", F.axis.css).attr("fill", F.axis.color).text(va.labels[k]);
+  });
+  const fillOf = b => b.total ? (hc ? th.text : ctx.color(RESULT)) : (hc ? th.background : b.to >= b.from ? th.good : th.bad);
+  bars.forEach((b, i) => {
+    const y0 = ys(Math.max(b.from, b.to)), h = Math.max(1, Math.abs(ys(b.from) - ys(b.to)));
+    const rect = svg.append("rect").attr("x", xs(i)).attr("y", y0).attr("width", xs.bandwidth()).attr("height", h).attr("fill", fillOf(b))
+      .attr("stroke", hc ? th.text : null).attr("stroke-dasharray", hc && !b.total && b.to < b.from ? "3 2" : null)
+      .attr("opacity", !b.r || ctx.isSelected(b.r) ? 1 : 0.4);
+    if (b.r) rect.style("cursor", "pointer").on("click", e => ctx.select(b.r, e)).on("mousemove", e => ctx.tooltip(b.r, e)).on("mouseleave", () => ctx.hideTooltip())
+      .call(sel => ctx.keyboard(sel, b.r, `${b.name} ${b.to >= b.from ? "+" : ""}${unit.label(b.to - b.from)}`));
+    if (i < bars.length - 1) svg.append("line").attr("x1", xs(i) + xs.bandwidth()).attr("x2", xs(i + 1)).attr("y1", ys(b.to)).attr("y2", ys(b.to))
+      .attr("stroke", th.muted).attr("stroke-dasharray", "2 2");
+    const v = b.total ? va.unit.format(b.to) : `${b.to >= b.from ? "+" : ""}${va.unit.format(b.to - b.from)}`;
+    if (ctx.text.width(v, F.label.size) <= xs.step() + 4) svg.append("text").attr("x", xs(i) + xs.bandwidth() / 2).attr("y", y0 - 4).attr("text-anchor", "middle")
+      .style("font", F.label.css).attr("font-weight", b.total ? 600 : null).attr("fill", hc ? th.text : b.total ? th.text : b.to >= b.from ? th.goodText : th.badText).text(v);
+    // 項目名は 45° に傾けて「…」で切る
+    svg.append("text").attr("transform", `translate(${xs(i) + xs.bandwidth() / 2},${bottom + 10}) rotate(-35)`).attr("text-anchor", "end")
+      .style("font", F.axis.css).attr("fill", F.axis.color).attr("font-weight", b.total ? 600 : null).text(ctx.text.fit(b.name, 56, F.axis.size));
+  });
+  if (va.unitText) svg.append("text").attr("x", 0).attr("y", 8).style("font", F.axis.css).attr("fill", F.axis.color).text(va.unitText);
+};
+draw();
+```
+
+## 現場の監視
+
+必要なフィールド：対象（ラインなど）＋ 日時 ＋ 数値 1 つ（稼働率など）
+
+```js
+// 現場の監視（テンプレート。監視の画面の作法：暗い背景・しきい値で色が変わる数字・密な時系列・しきい値を外れた一覧）：
+// 製造のライン、コールセンターの窓口、サーバーなど、対象ごとの今の値と異常を 1 画面で見る。
+// 列：対象（文字の列）、日時（日付の列。1 時間ごとなど）、数値 1 つ（稼働率・サービス レベルなど）
+// 数字のパネルと一覧を押すと、その対象・時間でほかのビジュアルも絞り込む。期間の切り替えはこのビジュアルの中だけに効く。
+// 自動で更新はしない（データの更新は Power BI のモデルの更新か、DirectQuery のページの自動更新に従う）。
+
+// ---- 設定 ----
+const TITLE = "ラインの稼働の監視";
+const WARN = 0.85, ALERT = 0.7;     // しきい値（注意・異常）
+const BETTER = "higher";            // "higher"：高いほど良い（稼働率）、"lower"：低いほど良い（待ち時間・不良率）
+const RANGES = [{ key: "24", label: "24時間", hours: 24 }, { key: "72", label: "3日", hours: 72 }, { key: "all", label: "すべて" }];
+
+const objC = ctx.data.columns.find(c => !c.isMeasure && c.type !== "date"), timeC = ctx.data.columns.find(c => !c.isMeasure && c.type === "date");
+const [valC, ...others] = ctx.data.columns.filter(c => c.isMeasure);
+if (!objC || !timeC || !valC) return ctx.message("対象（文字の列）・日時（日付の階層でなく日付そのもの）・数値を 1 つ追加してください");
+// 数の列は既定で「合計」になる（ライン番号なども数値として届く）。どれを監視するか決められないので、先頭を黙って選ばない
+if (others.length) return ctx.message(`数値は 1 つだけにしてください（今：${[valC, ...others].map(c => c.name).join("・")}）。番号などの数の列は、外すか「集計しない」にしてください`);
+const opt = ctx.params({ 暗い背景: { type: "toggle", default: true } });
+const hc = ctx.highContrast, th = ctx.theme, F = ctx.fonts, st = ctx.state;
+const dark = opt.暗い背景 && !hc;
+// 色：暗い背景は監視の画面でよく使う配色。明るい背景はレポートのテーマ。状態の色は文字にも使える濃さ
+const C = hc ? { bg: th.background, panel: th.background, text: th.text, muted: th.text, grid: th.text, ok: th.text, warn: th.text, alert: th.text }
+  : dark ? { bg: "#111217", panel: "#181b1f", text: "#d8d9e0", muted: "#8e8e9b", grid: "#2c3235", ok: "#73bf69", warn: "#f2cc0c", alert: "#ff5c6c" }
+  : { bg: d3.interpolateRgb(th.background, th.text)(0.04), panel: th.background, text: th.text, muted: th.muted, grid: th.line, ok: th.goodText, warn: "#8a6a00", alert: th.badText };
+const stateOf = v => v == null ? null : (BETTER === "higher" ? v < ALERT : v > ALERT) ? "alert" : (BETTER === "higher" ? v < WARN : v > WARN) ? "warn" : "ok";
+const STATE_TEXT = { ok: "正常", warn: "注意", alert: "異常" };
+const fmt = v => v == null ? "—" : ctx.format(v, valC.name);
+const timeText = t => d3.timeFormat("%-m/%-d %H:%M")(t);
+
+// ---- データ：対象ごとに時刻の順 ----
+const rows = ctx.data.rows.filter(r => r[timeC.name] instanceof Date && r[objC.name] != null);
+if (!rows.length) return ctx.message("データがありません");
+const last = d3.max(rows, r => +r[timeC.name]);
+const range = RANGES.find(x => x.key === st.range) ?? RANGES[0];
+const from = range.hours ? last - range.hours * 3_600_000 : -Infinity;
+const objects = d3.groups(rows, r => r[objC.name]).map(([name, list]) => {
+  const all = list.sort((a, b) => a[timeC.name] - b[timeC.name]);
+  const shown = all.filter(r => +r[timeC.name] > from);
+  const latest = all[all.length - 1];
+  return { name, label: ctx.format(name, objC.name), all, shown, latest, v: latest[valC.name], state: stateOf(latest[valC.name]), avg: d3.mean(shown, r => r[valC.name]) };
+}).sort((a, b) => ["alert", "warn", "ok"].indexOf(a.state) - ["alert", "warn", "ok"].indexOf(b.state) || d3.ascending(a.label, b.label));
+// しきい値を外れた続きの時間（注意・異常）を 1 件にまとめる。新しい順
+const episodes = objects.flatMap(o => {
+  const out = [];
+  let cur = null;
+  o.shown.forEach(r => {
+    const s = stateOf(r[valC.name]);
+    if (s === "ok" || s == null) { cur = null; return; }
+    if (!cur) out.push(cur = { o, rows: [], state: s });
+    cur.rows.push(r);
+    if (s === "alert") cur.state = "alert";
+  });
+  return out.map(e => ({ ...e, start: e.rows[0][timeC.name], end: e.rows[e.rows.length - 1][timeC.name], worst: (BETTER === "higher" ? d3.min : d3.max)(e.rows, r => r[valC.name]), open: +e.rows[e.rows.length - 1][timeC.name] === +o.latest[timeC.name] }));
+}).sort((a, b) => b.end - a.end);
+
+// ---- 骨組み ----
+const W = ctx.width, phone = W < 480;
+const font = `"Segoe UI", ${F.label.family}`;
+const css = `
+.m-mon{position:absolute;inset:0;forced-color-adjust:none;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;background:${C.bg};color:${C.text};font-family:${font};font-size:13px;overflow:auto}
+.m-bar{display:flex;align-items:center;gap:10px;flex:none;flex-wrap:wrap}
+.m-ttl{font-size:15px;font-weight:600;white-space:nowrap}
+.m-sum{display:flex;gap:6px}
+.m-pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid currentColor}
+.m-mut{color:${C.muted};white-space:nowrap}
+.m-sp{flex:1}
+.m-seg{display:flex;border:1px solid ${C.grid};border-radius:4px;overflow:hidden}
+.m-seg button{height:26px;padding:0 10px;border:0;background:none;color:${C.text};font:inherit;font-size:12px;cursor:pointer}
+.m-seg button+button{border-left:1px solid ${C.grid}}
+.m-seg button[aria-pressed=true]{background:${hc ? th.text : dark ? "#2c3235" : d3.interpolateRgb(th.background, th.text)(0.1)};color:${hc ? th.background : C.text};font-weight:600}
+button:focus-visible{outline:2px solid ${C.text};outline-offset:-2px}
+.m-stats{display:grid;grid-template-columns:repeat(${phone ? 2 : Math.min(objects.length, Math.max(2, Math.floor(W / 170)))},minmax(0,1fr));gap:8px;flex:none}
+.m-stat{position:relative;border-radius:4px;padding:8px 10px;border:0;text-align:left;font:inherit;color:${C.text};cursor:pointer;min-width:0;overflow:hidden}
+.m-stat .m-nm{display:flex;justify-content:space-between;gap:6px;font-size:12px}
+.m-stat .m-nm span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-stat .m-val{font-size:${phone ? 24 : 28}px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}
+.m-stat .m-sub{font-size:11px;color:${C.muted}}
+.m-stat svg{display:block;width:100%;height:22px;margin-top:2px}
+.m-grid{${W >= 760 ? "display:grid;grid-template-columns:minmax(0,1fr) 260px;flex:1;min-height:200px" : "display:flex;flex-direction:column;flex:none"};gap:8px}
+.m-panel{background:${C.panel};border-radius:4px;border:1px solid ${hc ? th.text : dark ? "#22252b" : "transparent"};box-shadow:${dark || hc ? "none" : "0 0 2px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.14)"};padding:8px 10px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.m-panel h4{margin:0 0 6px;font-size:13px;font-weight:600;display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
+.m-panel h4 .m-mut{overflow:hidden;text-overflow:ellipsis}
+.m-list{overflow:auto;flex:1;display:flex;flex-direction:column;gap:2px}
+.m-ev{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:6px 6px;border:0;border-left:3px solid;border-radius:2px;background:none;color:${C.text};font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.m-ev:hover,.m-stat:hover{filter:brightness(${dark ? 1.15 : 0.97})}
+.m-ev .m-t{grid-column:2 / 4;color:${C.muted}}
+.m-tip{position:absolute;pointer-events:none;background:${dark ? "#22252b" : C.panel};color:${C.text};border:1px solid ${C.grid};border-radius:4px;padding:6px 8px;font-size:12px;z-index:3;white-space:nowrap}
+.m-empty{color:${C.muted};padding:12px 4px}
+`;
+const root = d3.select(ctx.el).append("div").attr("class", "m-mon");
+root.on("click", e => e.preventDefault());  // 枠の中のクリックで選択が外れないように
+root.append("style").text(css);
+const colorOf = s => s ? C[s] : C.muted;
+const tint = s => hc ? th.background : d3.interpolateRgb(C.panel, colorOf(s))(dark ? 0.22 : 0.12);
+
+// 上のバー：題名・状態の件数・最終の時刻・期間
+const bar = root.append("div").attr("class", "m-bar");
+bar.append("div").attr("class", "m-ttl").text(TITLE);
+const sum = bar.append("div").attr("class", "m-sum");
+["alert", "warn", "ok"].forEach(s => {
+  const n = objects.filter(o => o.state === s).length;
+  if (n || s === "ok") sum.append("span").attr("class", "m-pill").style("color", colorOf(s)).text(`${STATE_TEXT[s]} ${n}`);
+});
+bar.append("div").attr("class", "m-sp");
+if (!phone) bar.append("div").attr("class", "m-mut").text(`最終 ${timeText(new Date(last))}`);
+const seg = bar.append("div").attr("class", "m-seg").attr("role", "group").attr("aria-label", "期間");
+RANGES.forEach(x => seg.append("button").attr("aria-pressed", String(x.key === range.key)).text(x.label)
+  .on("click", () => { if (x.key !== range.key) ctx.save("range", x.key); }));
+
+const tip = root.append("div").attr("class", "m-tip").style("display", "none");
+const showTip = (e, html) => {
+  const box = ctx.el.getBoundingClientRect();
+  tip.style("display", null).html(html);
+  const w = tip.node().offsetWidth;
+  tip.style("left", `${Math.max(4, Math.min(e.clientX - box.left + 12, W - w - 4))}px`).style("top", `${Math.max(4, e.clientY - box.top - tip.node().offsetHeight - 10)}px`);
+};
+const hideTip = () => tip.style("display", "none");
+const selected = o => !ctx.hasSelection() || o.all.some(r => ctx.isSelected(r));
+
+// 数字のパネル：今の値（しきい値で色）・期間の平均・小さな折れ線としきい値の線
+const stats = root.append("div").attr("class", "m-stats");
+objects.forEach(o => {
+  const b = stats.append("button").attr("class", "m-stat").style("background", tint(o.state)).style("opacity", selected(o) ? 1 : 0.45)
+    .style("border", hc ? `1px solid ${th.text}` : "0").attr("aria-label", `${o.label} ${fmt(o.v)} ${STATE_TEXT[o.state] ?? ""}`)
+    .on("click", e => ctx.select(o.all, e));
+  const nm = b.append("div").attr("class", "m-nm");
+  nm.append("span").text(o.label);
+  nm.append("span").style("color", colorOf(o.state)).style("font-weight", 600).text(STATE_TEXT[o.state] ?? "");
+  b.append("div").attr("class", "m-val").style("color", colorOf(o.state)).text(fmt(o.v));
+  b.append("div").attr("class", "m-sub").text(`${range.label}の平均 ${fmt(o.avg)}`);
+  const ys = o.shown.map(r => r[valC.name]);
+  if (ys.length > 1) {
+    const lo = Math.min(d3.min(ys), ALERT), hi = Math.max(d3.max(ys), WARN);
+    const sx = d3.scaleLinear().domain([0, ys.length - 1]).range([0, 100]), sy = d3.scaleLinear().domain([lo, hi]).range([21, 1]);
+    const svg = b.append("svg").attr("viewBox", "0 0 100 22").attr("preserveAspectRatio", "none").attr("aria-hidden", "true");
+    svg.append("line").attr("x1", 0).attr("x2", 100).attr("y1", sy(WARN)).attr("y2", sy(WARN)).attr("stroke", C.warn).attr("stroke-dasharray", "2 2").attr("vector-effect", "non-scaling-stroke").attr("opacity", 0.7);
+    svg.append("path").attr("d", d3.line().defined(v => v != null).x((_, i) => sx(i)).y(v => sy(v))(ys)).attr("fill", "none").attr("stroke", colorOf(o.state)).attr("stroke-width", 1.5).attr("vector-effect", "non-scaling-stroke");
+  }
+});
+
+const grid = root.append("div").attr("class", "m-grid");
+
+// 時系列：対象ごとの線、注意・異常の帯。マウスの位置の時刻の値をまとめて出す
+const chartPanel = grid.append("div").attr("class", "m-panel");
+chartPanel.append("h4").text(`${valC.name.replace(/ の(合計|平均)$/, "")}の推移`).append("span").attr("class", "m-mut").style("font-weight", 400).text(`（${range.label}・破線は注意 ${fmt(WARN)}・異常 ${fmt(ALERT)}）`);
+// 凡例（色の線と名前）。高さを測る前に置く
+const lg = chartPanel.append("div").style("display", "flex").style("gap", "12px").style("flex-wrap", "wrap").style("font-size", "11px").style("color", C.muted).style("margin-bottom", "4px");
+// 狭い枠では縦に積むので、推移の高さを決めておく（広い枠は残りの高さいっぱい）
+const holder = chartPanel.append("div").style("flex", W >= 760 ? "1" : "none").style("height", W >= 760 ? null : `${Math.max(160, Math.min(260, ctx.height * 0.4))}px`).style("min-height", "140px").style("position", "relative");
+const cw = Math.max(200, holder.node().clientWidth), ch = Math.max(140, holder.node().clientHeight);
+const svg = holder.append("svg").attr("width", cw).attr("height", ch).style("display", "block");
+const shown = objects.flatMap(o => o.shown);
+const vmin = Math.min(d3.min(shown, r => r[valC.name]) ?? 0, ALERT), vmax = Math.max(d3.max(shown, r => r[valC.name]) ?? 1, WARN);
+// 下の端は時刻の行の高さを空ける（字の大きさから。縦の軸の一番下の数字と時刻が重ならないように）
+const bottom = ch - Math.ceil(F.axis.size * 1.4) - 8;
+const va = ctx.valueAxis({ min: vmin, max: vmax, length: bottom - 8, size: F.axis.size, column: valC.name, includeZero: false });
+const left = va.width + 8, right = cw - 4;
+const x = d3.scaleTime().domain(d3.extent(shown, r => r[timeC.name])).range([left, right]);
+const y = d3.scaleLinear().domain(va.domain).range([bottom, 8]);
+const band = (a, b, s) => svg.append("rect").attr("x", left).attr("width", right - left).attr("y", y(Math.min(Math.max(a, b), va.domain[1]))).attr("height", Math.max(0, Math.abs(y(Math.max(a, va.domain[0])) - y(Math.min(b, va.domain[1])))))
+  .attr("fill", hc ? "none" : colorOf(s)).attr("opacity", dark ? 0.08 : 0.06);
+if (BETTER === "higher") { band(va.domain[0], ALERT, "alert"); band(ALERT, WARN, "warn"); } else { band(ALERT, va.domain[1], "alert"); band(WARN, ALERT, "warn"); }
+va.ticks.forEach((t, i) => {
+  svg.append("line").attr("x1", left).attr("x2", right).attr("y1", y(t)).attr("y2", y(t)).attr("stroke", C.grid).attr("stroke-opacity", hc ? 0.5 : 1);
+  svg.append("text").attr("x", left - 6).attr("y", y(t)).attr("dy", "0.32em").attr("text-anchor", "end").style("font", F.axis.css).attr("fill", C.muted).text(va.labels[i]);
+});
+[[WARN, "warn"], [ALERT, "alert"]].forEach(([v, s]) => svg.append("line").attr("x1", left).attr("x2", right).attr("y1", y(v)).attr("y2", y(v)).attr("stroke", colorOf(s)).attr("stroke-dasharray", "4 3"));
+x.ticks(Math.max(2, Math.floor((right - left) / 90))).forEach(t => svg.append("text").attr("x", x(t)).attr("y", ch - 4).attr("text-anchor", "middle").style("font", F.axis.css).attr("fill", C.muted)
+  .text(range.hours && range.hours <= 24 ? d3.timeFormat("%H:%M")(t) : d3.timeFormat(t.getHours() ? "%H:%M" : "%-m/%-d")(t)));
+// 線の色：系列の色（暗い背景では明るめに）。選択していない対象は薄く
+const lineColor = o => hc ? th.text : dark ? d3.interpolateRgb(ctx.color(o.name), "#ffffff")(0.25) : ctx.color(o.name);
+objects.forEach((o, i) => svg.append("path").attr("d", d3.line().defined(r => r[valC.name] != null).x(r => x(r[timeC.name])).y(r => y(r[valC.name]))(o.shown))
+  .attr("fill", "none").attr("stroke", lineColor(o)).attr("stroke-width", 1.5).attr("stroke-dasharray", hc ? ["", "4 2", "1 2", "6 2 1 2"][i % 4] || null : null).attr("opacity", selected(o) ? 1 : 0.2));
+const rule = svg.append("line").attr("y1", 8).attr("y2", bottom).attr("stroke", C.muted).style("display", "none");
+svg.append("rect").attr("x", left).attr("y", 0).attr("width", right - left).attr("height", bottom).attr("fill", "transparent")
+  .on("mousemove", e => {
+    const [mx] = d3.pointer(e), t = x.invert(mx);
+    const at = objects.map(o => ({ o, r: o.shown[d3.bisector(r => r[timeC.name]).center(o.shown, t)] })).filter(d => d.r);
+    if (!at.length) return;
+    rule.style("display", null).attr("x1", x(at[0].r[timeC.name])).attr("x2", x(at[0].r[timeC.name]));
+    showTip(e, ctx.html`<b>${timeText(at[0].r[timeC.name])}</b>${at.map(d => ctx.html`<br><span style="color:${lineColor(d.o)}">■</span> ${d.o.label} <b style="color:${colorOf(stateOf(d.r[valC.name]))}">${fmt(d.r[valC.name])}</b>`)}`);
+  })
+  .on("mouseleave", () => { rule.style("display", "none"); hideTip(); });
+const dashOf = i => hc ? ["", "4 2", "1 2", "6 2 1 2"][i % 4] : "";
+objects.forEach((o, i) => lg.append("span").style("display", "flex").style("align-items", "center").style("gap", "4px")
+  .html(ctx.html`<svg width="16" height="8"><line x1="0" x2="16" y1="4" y2="4" stroke="${lineColor(o)}" stroke-width="2" stroke-dasharray="${dashOf(i)}"/></svg>${o.label}`));
+
+// しきい値を外れた一覧：新しい順。押すと、その時間の行でほかのビジュアルも絞り込む
+const listPanel = grid.append("div").attr("class", "m-panel");
+listPanel.append("h4").text("しきい値を外れた時間").append("span").attr("class", "m-mut").style("font-weight", 400).text(`${episodes.length} 件`);
+const list = listPanel.append("div").attr("class", "m-list");
+if (!episodes.length) list.append("div").attr("class", "m-empty").text(`${range.label}の間、すべて正常です`);
+episodes.forEach(e => {
+  const hours = Math.round((e.end - e.start) / 3_600_000) + 1;
+  const b = list.append("button").attr("class", "m-ev").style("border-left-color", colorOf(e.state)).style("background", tint(e.state))
+    .style("opacity", !ctx.hasSelection() || ctx.isSelected(e.rows) ? 1 : 0.45)
+    .on("click", ev => ctx.select(e.rows, ev));
+  b.append("span").attr("class", "m-pill").style("color", colorOf(e.state)).text(STATE_TEXT[e.state]);
+  b.append("span").style("font-weight", 600).style("white-space", "nowrap").style("overflow", "hidden").style("text-overflow", "ellipsis").text(e.o.label);
+  b.append("span").style("font-variant-numeric", "tabular-nums").style("color", colorOf(e.state)).text(`${BETTER === "higher" ? "最低" : "最高"} ${fmt(e.worst)}`);
+  b.append("span").attr("class", "m-t").text(`${timeText(e.start)}${e.open ? "〜続いている" : +e.start === +e.end ? "" : `〜${d3.timeFormat(e.start.getDate() === e.end.getDate() ? "%H:%M" : "%-m/%-d %H:%M")(e.end)}`}（${hours} 時間）`);
+});
+```
+
+## 分析の作業台
+
+必要なフィールド：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ）
+
+```js
+// 分析の作業台（テンプレート）：左の散布図をドラッグで自由な形に囲むと、右に「選択した n 件」の要約・内訳・上位の明細が出る。
+// 囲んだ点でほかのビジュアルも絞り込む（標準のなげなわ選択と同じく、Shift で追加・Ctrl で切り替え）。何も選んでいなければ全体の要約。
+// 列：詳細（文字の列）1 つ、凡例（文字の列、任意）、数値を 横・縦 の順に 2 つ（横は合計できる量、縦は率など）
+const [cat, grp] = ctx.data.columns.filter(c => !c.isMeasure);
+const [xc, yc, ...others] = ctx.data.columns.filter(c => c.isMeasure);
+if (!cat || !yc) return ctx.message("詳細（文字の列）と、数値を 横・縦 の順に 2 つ追加してください");
+// 数の列は既定で「合計」になる（店舗コードなども数値として届く）。横・縦がずれるので、3 つ以上なら黙って選ばない
+if (others.length) return ctx.message(`数値は横・縦の 2 つだけにしてください（今：${[xc, yc, ...others].map(c => c.name).join("・")}）。コードなどの数の列は、外すか「集計しない」にしてください`);
+const TOP = 5; // 明細に出す件数
+const th = ctx.theme, F = ctx.fonts, hc = ctx.highContrast;
+const keyOf = r => grp ? ctx.format(r[grp.name], grp.name) : xc.name;
+const all = ctx.data.rows.filter(r => r[xc.name] != null && r[yc.name] != null);
+const wide = ctx.width >= 640;
+const panelW = wide ? Math.min(300, Math.round(ctx.width * 0.38)) : 0;
+const area = { x: 0, y: 0, width: ctx.width - panelW, height: ctx.height };
+
+// ---- 左：散布図となげなわ選択 ----
+const chart = ctx.xy({
+  area,
+  x: { min: d3.min(all, r => r[xc.name]), max: d3.max(all, r => r[xc.name]), column: xc.name },
+  y: { min: d3.min(all, r => r[yc.name]), max: d3.max(all, r => r[yc.name]), column: yc.name },
+});
+const { plot, x, y } = chart;
+const hit = plot.append("rect").attr("x", chart.left).attr("y", chart.top).attr("width", Math.max(0, chart.right - chart.left))
+  .attr("height", Math.max(0, chart.bottom - chart.top)).attr("fill", "transparent").style("cursor", "crosshair").style("touch-action", "none");
+if (!ctx.hasSelection()) ctx.state.lassos = null;
+(ctx.state.lassos ?? []).forEach(poly => plot.append("path").attr("d", `M${poly.join("L")}Z`).attr("fill", th.text).attr("fill-opacity", 0.04)
+  .attr("stroke", th.text).attr("stroke-opacity", 0.35).attr("stroke-dasharray", "4 3").style("pointer-events", "none"));
+all.forEach(r => {
+  plot.append("circle").attr("cx", x(r[xc.name])).attr("cy", y(r[yc.name])).attr("r", 5)
+    .call(ctx.paint, keyOf(r)).attr("stroke", hc ? th.text : th.background).attr("opacity", ctx.isSelected(r) ? 1 : 0.3)
+    .on("click", e => { ctx.state.lassos = null; ctx.select(r, e); })
+    .on("contextmenu", e => ctx.contextMenu(r, e))
+    .on("mousemove", e => ctx.tooltip(r, e)).on("mouseleave", () => ctx.hideTooltip())
+    .call(sel => ctx.keyboard(sel, r, `${ctx.format(r[cat.name], cat.name)} ${xc.name} ${ctx.format(r[xc.name], xc.name)}、${yc.name} ${ctx.format(r[yc.name], yc.name)}`));
+});
+const ink = plot.append("g").style("pointer-events", "none");
+let pts = null;
+hit.on("pointerdown", e => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  hit.node().setPointerCapture(e.pointerId);
+  pts = [d3.pointer(e, plot.node())];
+  ink.selectAll("*").remove();
+  ink.append("path").attr("class", "area").attr("fill", th.text).attr("fill-opacity", 0.06);
+  ink.append("path").attr("class", "edge").attr("fill", "none").attr("stroke", th.text).attr("stroke-width", 1.5).attr("stroke-dasharray", "5 4")
+    .append("animate").attr("attributeName", "stroke-dashoffset").attr("from", 0).attr("to", -18).attr("dur", "0.8s").attr("repeatCount", "indefinite");
+  ctx.hideTooltip();
+});
+hit.on("pointermove", e => {
+  if (!pts) return;
+  const p = d3.pointer(e, plot.node()), q = pts[pts.length - 1];
+  if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 3) return;
+  pts.push(p);
+  ink.select(".edge").attr("d", `M${pts.join("L")}`);
+  ink.select(".area").attr("d", `M${pts.join("L")}Z`);
+});
+hit.on("pointerup", e => {
+  if (!pts) return;
+  const poly = pts;
+  pts = null;
+  ink.selectAll("*").remove();
+  const [x0, x1] = d3.extent(poly, p => p[0]), [y0, y1] = d3.extent(poly, p => p[1]);
+  if (poly.length < 3 || (x1 - x0 < 6 && y1 - y0 < 6)) return; // 動かしていなければクリック（空いた所のクリックで解除）
+  const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); }; // ドラッグのあとの click で選択が外れないように
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+  const inside = all.filter(r => d3.polygonContains(poly, [x(r[xc.name]), y(r[yc.name])]));
+  const toggle = e.ctrlKey || e.metaKey, add = !toggle && e.shiftKey;
+  const keep = (toggle || add) && ctx.hasSelection();
+  const targets = add && keep ? inside.filter(r => !ctx.isSelected(r)) : inside;
+  if (!targets.length) { if (!keep) { ctx.state.lassos = null; ctx.clearSelection(); } return; }
+  const shape = poly.map(p => p.map(v => Math.round(v)));
+  ctx.state.lassos = keep ? [...(ctx.state.lassos ?? []), shape] : [shape];
+  ctx.select(targets, keep ? { ctrlKey: true, stopPropagation() {} } : e);
+}).on("pointercancel", () => { pts = null; ink.selectAll("*").remove(); });
+
+// ---- 右：選択の要約・内訳・上位の明細 ----
+if (!wide) return; // 狭い枠では散布図だけ
+const picked = ctx.hasSelection() ? all.filter(r => ctx.isSelected(r)) : all;
+const sumX = d3.sum(picked, r => r[xc.name]), totalX = d3.sum(all, r => r[xc.name]);
+const unit = ctx.unit(Math.abs(totalX), { column: xc.name });
+const shadow = hc ? "none" : "0 0 2px rgba(0,0,0,.12),0 2px 4px rgba(0,0,0,.14)";
+const panel = d3.select(ctx.el).style("position", "relative").append("div")
+  .style("position", "absolute").style("left", `${area.width}px`).style("top", "0").style("width", `${panelW}px`).style("height", `${ctx.height}px`)
+  .style("box-sizing", "border-box").style("padding", "4px 4px 4px 12px").style("overflow", "auto").style("display", "flex").style("flex-direction", "column").style("gap", "10px")
+  .style("forced-color-adjust", "none") // Windows のハイコントラストで棒（背景の色）が消えないように
+  .style("font", F.label.css).style("color", th.text).style("color-scheme", d3.hsl(th.background).l < 0.5 ? "dark" : "light");
+const card = () => panel.append("div").style("background", th.background).style("border-radius", "8px").style("box-shadow", shadow)
+  .style("border", hc ? `1px solid ${th.text}` : "0").style("padding", "10px 12px").style("flex", "none");
+const head = card();
+const title = head.append("div").style("display", "flex").style("align-items", "center").style("gap", "8px");
+title.append("div").style("font-weight", 600).style("font-size", "14px").style("flex", "1")
+  .html(ctx.hasSelection() ? ctx.html`選択した ${picked.length} 件` : ctx.html`全体 ${all.length} 件`);
+if (ctx.hasSelection()) title.append("button").text("解除").attr("title", "選択を解除（Ctrl+Shift+C）")
+  .style("font", "inherit").style("color", th.text).style("background", "transparent").style("border", `1px solid ${th.line}`).style("border-radius", "4px")
+  .style("padding", "1px 8px").style("cursor", "pointer").on("click", e => { e.stopPropagation(); ctx.state.lassos = null; ctx.clearSelection(); });
+else head.append("div").style("color", th.muted).style("margin-top", "2px").text("散布図をドラッグで囲むと、選択した分の要約になります");
+const tiles = head.append("div").style("display", "grid").style("grid-template-columns", "1fr 1fr").style("gap", "8px").style("margin-top", "8px");
+const tile = (label, value, note) => {
+  const t = tiles.append("div");
+  t.append("div").style("color", th.muted).style("font-size", "12px").text(label);
+  t.append("div").style("font-size", "20px").style("font-weight", 600).style("white-space", "nowrap").text(value);
+  if (note) t.append("div").style("color", th.muted).style("font-size", "12px").text(note);
+};
+tile(`${xc.name}の合計`, unit.label(sumX) + unit.text.replace(unit.word, ""), ctx.hasSelection() ? `全体の ${d3.format(".0%")(totalX ? sumX / totalX : 0)}` : null);
+// 縦の値は率のことが多く、足せない（平均は誤り）ので範囲と中央値で出す
+tile(`${yc.name}の中央値`, ctx.format(d3.median(picked, r => r[yc.name]), yc.name),
+  `${ctx.format(d3.min(picked, r => r[yc.name]), yc.name)}〜${ctx.format(d3.max(picked, r => r[yc.name]), yc.name)}`);
+
+// 凡例ごとの内訳（横の合計。薄い棒は全体、濃い棒は選択した分）
+if (grp) {
+  const box = card();
+  box.append("div").style("font-weight", 600).style("margin-bottom", "6px").text(`${grp.name}ごとの${xc.name}`);
+  const groups = d3.rollups(all, rs => d3.sum(rs, r => r[xc.name]), keyOf).sort((a, b) => b[1] - a[1]);
+  const max = d3.max(groups, g => g[1]) || 1;
+  groups.forEach(([k, total]) => {
+    const part = d3.sum(picked.filter(r => keyOf(r) === k), r => r[xc.name]);
+    const row = box.append("div").style("display", "grid").style("grid-template-columns", "88px 1fr auto").style("align-items", "center").style("gap", "6px").style("margin", "3px 0");
+    // 名前の前に散布図と同じ印（ハイコントラストでは模様で地域を見分けるので、凡例を兼ねる）
+    const name = row.append("div").style("display", "flex").style("align-items", "center").style("gap", "4px").style("min-width", "0");
+    name.append("svg").attr("width", 12).attr("height", 12).style("flex", "none").append("circle").attr("cx", 6).attr("cy", 6).attr("r", 4.5)
+      .call(ctx.paint, k).attr("stroke", hc ? th.text : th.background);
+    name.append("span").style("white-space", "nowrap").style("overflow", "hidden").style("text-overflow", "ellipsis").attr("title", k).text(k);
+    const bar = row.append("div").style("position", "relative").style("height", "10px");
+    bar.append("div").style("position", "absolute").style("inset", "0").style("width", `${(total / max) * 100}%`).style("background", ctx.color(k)).style("opacity", hc ? 0 : 0.25)
+      .style("border", hc ? `1px solid ${th.text}` : null).style("border-radius", "2px");
+    bar.append("div").style("position", "absolute").style("left", "0").style("top", "0").style("bottom", "0").style("width", `${(part / max) * 100}%`)
+      .style("background", hc ? th.text : ctx.color(k)).style("border-radius", "2px");
+    row.append("div").style("color", th.muted).style("font-size", "12px").style("white-space", "nowrap").text(unit.format(part));
+  });
+}
+
+// 上位の明細（横の大きい順）。行を押すとその 1 件を選ぶ
+const list = card();
+list.append("div").style("font-weight", 600).style("margin-bottom", "4px").text(`${xc.name}の上位 ${Math.min(TOP, picked.length)} 件`);
+const table = list.append("table").style("border-collapse", "collapse").style("width", "100%").style("font-size", "12px");
+[...picked].sort((a, b) => b[xc.name] - a[xc.name]).slice(0, TOP).forEach(r => {
+  const tr = table.append("tr").style("cursor", "pointer").on("click", e => { ctx.state.lassos = null; ctx.select(r, e); })
+    .on("contextmenu", e => ctx.contextMenu(r, e));
+  ctx.keyboard(tr, r, `${ctx.format(r[cat.name], cat.name)} ${xc.name} ${ctx.format(r[xc.name], xc.name)}`);
+  tr.append("td").style("padding", "3px 0").style("border-bottom", `1px solid ${th.line}`).style("white-space", "nowrap").style("overflow", "hidden")
+    .style("text-overflow", "ellipsis").style("max-width", `${panelW - 140}px`).text(ctx.format(r[cat.name], cat.name));
+  tr.append("td").style("padding", "3px 0 3px 8px").style("border-bottom", `1px solid ${th.line}`).style("text-align", "right").style("white-space", "nowrap").text(unit.format(r[xc.name]));
+  tr.append("td").style("padding", "3px 0 3px 8px").style("border-bottom", `1px solid ${th.line}`).style("text-align", "right").style("white-space", "nowrap").style("color", th.muted).text(ctx.format(r[yc.name], yc.name));
+});
+if (unit.text) list.append("div").style("color", th.muted).style("font-size", "11px").style("text-align", "right").style("margin-top", "4px").text(`(${unit.text})`);
 ```
