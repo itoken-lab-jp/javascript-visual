@@ -1829,7 +1829,6 @@ if (!found.leaves || (found.unread && found.year)) return void guide("月まで�
 if (found.unread || ![...monthsOf.values()].some(l => l.length)) return void guide("区分の下の列を日付として読み取れません",
   `今の行の階層：${levelNames}。区分の次に、日付の列か日付の階層を追加します（年度と月だけでは、暦の年が決まりません）`);
 if (found.blank) body.append("div").attr("class", "banner").text("日付が空白の行があります。全期間の合計には含まれ、月別には含まれません");
-if (!ctx.data.complete) body.append("div").attr("class", "banner").text("行が多いため、Power BI が途中までしか渡していません。数字は一部です");
 
 const segName = tree.children[0].column;
 // 月初の日付の列なら列の名前と書式のまま、ほかは「2026年4月」と書く
@@ -2231,8 +2230,17 @@ const draw = () => {
   const box = wf.node().getBoundingClientRect();
   const W = Math.max(200, box.width - 24), H = Math.max(140, box.height - 40);
   const bars = [{ name: planName, from: 0, to: profitP, total: true }];
+  // 傾けた名前が重ならない棒の数（間隔 × sin35° が字の高さ以上）。科目が多くて入らなければ、影響の大きい科目だけを棒にし、残りは「その他」1 本にまとめる（合計は変わらない）
+  const moved = lines.filter(l => Math.round(l.effect) !== 0);
+  const room = Math.max(4, Math.floor((W - 60) / (F.axis.size * 1.1 / Math.sin(35 * Math.PI / 180)))) - 2; // 60px は縦軸の分、2 本は両端の合計
+  const big = moved.length <= room ? moved : [...moved].sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect)).slice(0, room - 1);
+  const shown = moved.filter(l => big.includes(l)), rest = moved.filter(l => !big.includes(l)); // 並びは表と同じ
   let run = profitP;
-  lines.forEach(l => { if (Math.round(l.effect) !== 0) { bars.push({ name: l.name, from: run, to: run + l.effect, r: l.r }); run += l.effect; } });
+  shown.forEach(l => { bars.push({ name: l.name, from: run, to: run + l.effect, r: l.r }); run += l.effect; });
+  if (rest.length) {
+    bars.push({ name: "その他", full: `その他（${rest.length} 科目）`, from: run, to: run + d3.sum(rest, l => l.effect), r: rest.map(l => l.r) });
+    wf.select("div").append("span").style("font-weight", 400).style("color", th.muted).style("margin-left", "8px").text(`影響の大きい ${shown.length} 科目と、その他 ${rest.length} 科目`);
+  }
   bars.push({ name: actLabel, from: 0, to: profitA, total: true });
   const va = ctx.valueAxis({ min: d3.min(bars, b => Math.min(b.from, b.to)), max: d3.max(bars, b => Math.max(b.from, b.to)), length: H - 48 - 26, size: F.axis.size, column: actC.name });
   const left = va.width + 10, bottom = H - 48;
@@ -2250,7 +2258,8 @@ const draw = () => {
       .attr("stroke", hc ? th.text : null).attr("stroke-dasharray", hc && !b.total && b.to < b.from ? "3 2" : null)
       .attr("opacity", !b.r || ctx.isSelected(b.r) ? 1 : 0.4);
     if (b.r) rect.style("cursor", "pointer").on("click", e => ctx.select(b.r, e)).on("mousemove", e => ctx.tooltip(b.r, e)).on("mouseleave", () => ctx.hideTooltip())
-      .call(sel => ctx.keyboard(sel, b.r, `${b.name} ${b.to >= b.from ? "+" : ""}${unit.label(b.to - b.from)}`));
+      .call(sel => ctx.keyboard(sel, b.r, `${b.full ?? b.name} ${b.to >= b.from ? "+" : ""}${unit.label(b.to - b.from)}`));
+    if (b.full) rect.append("title").text(`${b.full} ${b.to >= b.from ? "+" : ""}${unit.label(b.to - b.from)}`); // 複数の行なので、行のツールヒントの代わり
     if (i < bars.length - 1) svg.append("line").attr("x1", xs(i) + xs.bandwidth()).attr("x2", xs(i + 1)).attr("y1", ys(b.to)).attr("y2", ys(b.to))
       .attr("stroke", th.muted).attr("stroke-dasharray", "2 2");
     const v = b.total ? va.unit.format(b.to) : `${b.to >= b.from ? "+" : ""}${va.unit.format(b.to - b.from)}`;
