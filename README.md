@@ -12,6 +12,8 @@
 
 画像は架空のデータです。
 
+決算資料の形の表（期間比較表・縦結合の表・月次推移表）と、1 ページに並べて全体と内訳を確認する「KPI と推移」「内訳の表」も、サンプルから選べます。
+
 ## インストール
 
 1. [Releases](https://github.com/itoken-lab-jp/javascript-visual/releases)の最新版を開き、「Assets」の `javascript-visual-（版）.pbiviz` をダウンロードします。

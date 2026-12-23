@@ -15,20 +15,25 @@
 11. 比較縦棒：項目 ＋ 数値（手前・奥の順に 2 つ以上）
 12. パレート図：項目 ＋ 数値 1 つ
 13. KPI カード：数値（1 つ以上）＋ 期間（月など、任意）
-14. 階層軸の縦棒：年度・四半期・月など ＋ 数値 1 つ
-15. 比較表：項目 ＋ 数値 2 つ（比べる値・基準の順）
-16. マトリックス（小計）：「行の階層（小計あり）」にレベルの列、「値（ハイライトを受ける）」にメジャー
-17. 月次の損益表：区分・科目・月・シナリオ ＋ 金額
-18. ダンベル：項目 ＋ 数値 2 つ（前・後の順）
-19. カレンダーヒートマップ：日付 ＋ 数値 1 つ
-20. ガント：タスク（＋フェーズ）＋ 開始・終了の日付（＋進捗）
-21. スモールマルチプル：分ける列（国など）＋ 項目（月など）＋ 数値 1 つ
-22. 範囲を拡大する時系列：日付 ＋ 数値 1 つ
-23. なげなわ選択の散布図：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ。3 つ目で点の大きさ）
-24. 経営サマリー：「行の階層（小計あり）」に 区分（地域など）→ 日付（月まで展開）、「値」に 売上・計画・計画比 のメジャー
-25. 予実の損益：並び順 ＋ 科目 ＋ 区分（収益・費用）＋ 数値（計画・実績の順に 2 つ）
-26. 現場の監視：対象（ラインなど）＋ 日時 ＋ 数値 1 つ（稼働率など）
-27. 分析の作業台：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ）
+14. KPI と推移：日付 ＋ 数値（1 つ以上。「売上実績」「売上計画」のような組にすると比較を表示）
+15. 内訳の表：項目（1 つ以上。2 つ以上は階層）＋ 数値（1 つ以上。「売上実績」「売上計画」のような組にすると比較を表示）
+16. 階層軸の縦棒：年度・四半期・月など ＋ 数値 1 つ
+17. 比較表：項目 ＋ 数値 2 つ（比べる値・基準の順）
+18. マトリックス（小計）：「行の階層（小計あり）」にレベルの列、「値（ハイライトを受ける）」にメジャー
+19. 月次の損益表：区分・科目・月・シナリオ ＋ 金額
+20. 期間比較表：科目（上のレベルから 1〜3 列）＋ 数値 2 つ（前期・当期の順）＋ 並び順（任意）
+21. 縦結合の表：項目（2 列以上。地域・店舗など）＋ 数値（1 つ以上）＋ 並び順（任意）
+22. 月次推移表：項目（1〜2 列）＋ 日付 ＋ 数値 1 つ ＋ 並び順（任意）
+23. ダンベル：項目 ＋ 数値 2 つ（前・後の順）
+24. カレンダーヒートマップ：日付 ＋ 数値 1 つ
+25. ガント：タスク（＋フェーズ）＋ 開始・終了の日付（＋進捗）
+26. スモールマルチプル：分ける列（国など）＋ 項目（月など）＋ 数値 1 つ
+27. 範囲を拡大する時系列：日付 ＋ 数値 1 つ
+28. なげなわ選択の散布図：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ。3 つ目で点の大きさ）
+29. 経営サマリー：「行の階層（小計あり）」に 区分（地域など）→ 日付（月まで展開）、「値」に 売上・計画・計画比 のメジャー
+30. 予実の損益：並び順 ＋ 科目 ＋ 区分（収益・費用）＋ 数値（計画・実績の順に 2 つ）
+31. 現場の監視：対象（ラインなど）＋ 日時 ＋ 数値 1 つ（稼働率など）
+32. 分析の作業台：詳細 ＋ 凡例（任意）＋ 数値（横・縦の順に 2 つ）
 
 ## 集合縦棒
 
@@ -747,6 +752,289 @@ nums.forEach((c, k) => {
 });
 ```
 
+## KPI と推移
+
+必要なフィールド：日付 ＋ 数値（1 つ以上。「売上実績」「売上計画」のような組にすると比較を表示）
+
+```js
+// KPI と推移：カードに合計と比較の相手との差、その下に月別の推移（2 か月以内のデータは日別）。カードをクリックすると推移の指標が切り替わる。
+// 列：日付（1 つ。月初の日付・ふつうの日付・「2026年4月」のような文字のどれでもよい）＋ 数値（1 つ以上）
+// 数値：「売上実績」「売上計画」のように名前を付けると、実績と比較の相手を 1 組にして差と比を表示する。複数の組を追加すると、指標をクリックで切り替えられる。
+//   比較の相手は 計画・予算・目標・見込・前年 のどれか 1 種類。比較の相手が無くても使用できる。
+// 率と単価は、率のメジャーを追加せず、下の RATES で分子と分母を指定する（まとめた行で、合計 ÷ 合計を計算するため）。
+// 数値は合計できるメジャー（金額・数量・時間・件数）に限る。平均・重複を除いた件数・期末の残高は、合計が誤った数値になる。
+// 棒をクリックすると、ほかのビジュアルが絞り込まれ、カードもその月の値になる。「内訳の表」と並べると、1 ページで全体と内訳を確認できる。
+
+// ---- 設定 ----
+const TITLE = "全体";
+const RATES = [                                    // 率・単価。分子と分母の両方が追加されているときだけ表示する。unit を書かなければ %
+  { name: "粗利率", top: "粗利", bottom: "売上" },
+  { name: "単価", top: "売上", bottom: "数量", unit: "円" },
+];
+const LOWER = /(費|費用|原価|コスト|残業時間|不良数|クレーム件数)$/;   // 少ないほうが良い指標の名前
+const VERSUS = ["計画", "予算", "目標", "見込", "前年"];   // 比較の相手を表す語
+const FIRST_MONTH = 4;                             // 年度の開始月
+
+const draw = () => {
+  d3.select(ctx.el).selectAll("*").remove();
+  const th = ctx.theme, F = ctx.fonts, hc = ctx.highContrast, st = ctx.state, R = ctx.data.rows, cols0 = ctx.data.columns;
+  const isMonthText = c => c.type === "text" && R.some(r => r[c.name]) && R.every(r => r[c.name] == null || ctx.period(r[c.name]));
+  const dateCol = cols0.find(c => c.type === "date") ?? cols0.find(isMonthText);
+  const nums = cols0.filter(c => c.type === "number"), summable = nums.filter(c => !/%/.test(c.format ?? "")), skipped = nums.filter(c => !summable.includes(c));
+  if (!dateCol) return ctx.message("日付の列を追加してください。年・四半期・月に分かれている場合は、日付の階層ではなく日付の列に切り替えてください。「4月」のように年の無い月は使用できません");
+  if (!summable.length) return ctx.message("合計できる数値を追加してください（例：売上実績・売上計画）");
+  if (!R.length) return ctx.message("この条件に該当するデータがありません");
+
+  // ---- 指標：名前から実績と比較の相手を組にする（「売上実績」と「売上計画」→ 売上）----
+  const word = VERSUS.find(w => summable.some(c => c.name.includes(w))) ?? null;
+  const baseOf = name => [...VERSUS, "実績", "の合計"].reduce((s, w) => s.replace(w, ""), name).replace(/^[\s_・／/]+|[\s_・／/]+$/g, "");
+  const metrics = [];
+  for (const c of summable) {
+    const w = VERSUS.find(v => c.name.includes(v)), key = baseOf(c.name);
+    if (w && w !== word) continue;                 // 比較の相手が 2 種類あるときは、VERSUS の先の語だけを使用する
+    let m = metrics.find(x => x.key === key); if (!m) metrics.push(m = { key, label: key || "実績", lower: LOWER.test(key) });
+    m[w ? "plan" : "actual"] = c.name; m.column ??= c.name;
+  }
+  // 「売上」と「計画」のように、比較の相手の名前に指標の名前が無いときは、指標が 1 つなら組にする
+  const bare = metrics.find(m => !m.actual && !m.key), single = metrics.filter(m => m.actual);
+  if (bare && single.length === 1 && !single[0].plan) { single[0].plan = bare.plan; metrics.splice(metrics.indexOf(bare), 1); }
+  const lone = metrics.filter(m => !m.actual).map(m => m.plan), list = metrics.filter(m => m.actual);
+  if (!list.length) return ctx.message(`実績の数値を追加してください（現在は ${lone.join("・")} だけです）`);
+  for (const m of list) m.get = (v, s) => m[s] ? v[m[s]] : null;
+  for (const q of RATES) {
+    const t = list.find(m => m.key === q.top), b = list.find(m => m.key === q.bottom);
+    if (t && b) list.push({ key: q.name, label: q.name, rate: true, percent: !q.unit, unitText: q.unit ?? "", plan: t.plan && b.plan, get: (v, s) => { const x = t.get(v, s), y = b.get(v, s); return x != null && y > 0 ? x / y : null; } });
+  }
+  // null のままの値は 0 と区別する（計画の無い項目に「計画 0」と表示しない）
+  const names = summable.map(c => c.name), sumOf = rows => { const v = {}; for (const k of names) { let s = null; for (const r of rows) if (r[k] != null) s = (s ?? 0) + r[k]; v[k] = s; } return v; };
+  const all = sumOf(R), picked = new Set(ctx.hasSelection() ? R.filter(r => ctx.isSelected(r)) : []);
+  // 単位は、このビジュアルに渡された行の合計から決める。並べたビジュアルも同じ絞り込みなら同じ単位になる
+  for (const m of list) if (!m.rate) { const big = Math.max(Math.abs(m.get(all, "actual") ?? 0), Math.abs(m.get(all, "plan") ?? 0)); m.unit = ctx.unit(big, { fixed: big >= 1e9 ? "百万" : big >= 1e6 ? "千" : "なし", column: m.column }); m.div = big >= 1e9 ? 1e6 : big >= 1e6 ? 1e3 : 1; m.unitText = m.unit.text; }
+  const num = (v, d = 0) => (Math.round(v * 10 ** d) === 0 ? 0 : v).toLocaleString("ja-JP", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const show = (m, v) => v == null ? "—" : m.percent ? num(v * 100, 1) + "%" : num(v / (m.div ?? 1));
+  const gapOf = (m, v) => { const a = m.get(v, "actual"), p = m.get(v, "plan"); return a == null || p == null ? null : a - p; };
+  const showGap = (m, d) => { if (d == null) return "—"; const k = m.percent ? 1 : 0, x = m.percent ? d * 100 : d / (m.div ?? 1); return (Math.round(x * 10 ** k) > 0 ? "+" : "") + num(x, k) + (m.percent ? "pt" : ""); };
+  const toneOf = (m, d) => hc || d == null || /^[+-]?0(\.0)?(pt)?$/.test(showGap(m, d)) ? th.text : (m.lower ? d < 0 : d > 0) ? th.goodText : th.badText;
+  const ratioOf = (m, v) => { const p = m.get(v, "plan"), a = m.get(v, "actual"); return a == null || !(p > 0) ? null : a / p; };
+  const pct = v => v == null ? "—" : num(v * 100, 1) + "%";
+  const cur = list.find(m => m.key === st.metric) ?? list[0];
+
+  // ---- 外枠 ----
+  const accent = hc ? th.text : ctx.color(0), stroke = hc ? th.text : d3.interpolateRgb(th.background, th.text)(0.12), soft = hc ? th.background : d3.interpolateRgb(th.background, accent)(0.14), fs = F.label.size;
+  const app = d3.select(ctx.el).append("div").style("position", "absolute").style("inset", "0").style("display", "flex").style("flex-direction", "column").style("box-sizing", "border-box")
+    .style("padding", "8px 10px").style("font", F.label.css).style("color", th.text).style("background", th.background).style("forced-color-adjust", "none").style("color-scheme", d3.hsl(th.background).l < 0.5 ? "dark" : "light");
+  const ell = s => s.style("overflow", "hidden").style("text-overflow", "ellipsis").style("white-space", "nowrap");
+  const button = (el, on, text, f) => el.append("button").attr("type", "button").attr("aria-pressed", on).style("all", "unset").style("cursor", "pointer").style("padding", "1px 8px").style("background", on ? soft : th.background).style("font-weight", on ? 600 : 400).style("text-decoration", hc && on ? "underline" : null).text(text)
+    .on("click", e => { e.stopPropagation(); f(); draw(); }).on("focus", e => e.currentTarget.matches(":focus-visible") && d3.select(e.currentTarget).style("outline", `2px solid ${th.text}`).style("outline-offset", "-2px")).on("blur", e => d3.select(e.currentTarget).style("outline", null));
+  const header = (title, note) => {
+    const h = app.append("div").style("display", "flex").style("align-items", "center").style("gap", "8px").style("height", "24px").style("flex", "none");
+    ell(h.append("span").style("font-size", fs + 2 + "px").style("font-weight", 600)).attr("title", title).text(title);
+    const text = [note, skipped.length ? `${skipped.map(c => c.name).join("・")} は合計できないため表示していません（RATES で指定）` : "", lone.length ? `${lone.join("・")} に対応する実績がありません` : ""].filter(Boolean).join("。");
+    ell(h.append("span").style("color", th.muted).style("min-width", 0).style("flex", 1)).attr("title", text).text(text);
+    return h;
+  };
+
+  // ================ KPI と推移 ================
+  const col = dateCol.name, toDate = v => { if (v instanceof Date) return v; const p = v == null ? null : ctx.period(v); return p ? new Date(p.calendarYear, p.month - 1, 1) : null; };
+  const dateOf = new Map(R.map(r => [r, toDate(r[col])])), valid = R.filter(r => dateOf.get(r)), days = new Set(valid.map(r => +dateOf.get(r))).size, monthKey = d => d.getFullYear() * 12 + d.getMonth();
+  if (!valid.length) return ctx.message(`「${col}」に日付がありません`);
+  const daily = new Set(valid.map(r => monthKey(dateOf.get(r)))).size <= 2 && days > 2;
+  const pts = d3.groups([...valid].sort((a, b) => dateOf.get(a) - dateOf.get(b)), r => daily ? +dateOf.get(r) : monthKey(dateOf.get(r))).map(([, rows]) => ({ rows, d: dateOf.get(rows[0]), v: sumOf(rows) }));
+  const long = d => `${d.getFullYear()}年${d.getMonth() + 1}月` + (daily ? `${d.getDate()}日` : ""), on = o => o.rows.some(r => picked.has(r)), used = picked.size ? pts.filter(on) : pts;
+  const total = sumOf(picked.size ? valid.filter(r => picked.has(r)) : valid);
+  header(TITLE, (used.length > 1 ? `${long(used[0].d)}〜${long(used.at(-1).d)}` : long(used[0].d)) + (valid.length < R.length ? `。日付の無い ${R.length - valid.length} 行を除く` : ""));
+  const inner = ctx.width - 20, per = Math.max(1, Math.min(list.length, Math.floor((inner + 6) / 104))), cards = app.append("div").style("display", "grid").style("grid-template-columns", `repeat(${per},minmax(0,1fr))`).style("gap", "6px").style("flex", "none").style("margin", "4px 0 6px");
+  const lines = Math.max(1, Math.floor((ctx.height * 0.5) / 72)), shown = list.slice(0, per * lines);   // 推移の高さを残す
+  if (!shown.includes(cur)) shown[shown.length - 1] = cur;
+  for (const m of shown) {
+    const sel = m === cur, a = m.get(total, "actual"), c = button(cards, sel, "", () => { st.metric = m.key; });
+    c.style("box-sizing", "border-box").style("padding", "4px 8px").style("border-radius", "6px").style("min-width", 0).style("font-weight", 400).style("text-decoration", null).style("border", `${hc && sel ? 3 : 1}px solid ${sel ? accent : stroke}`);
+    ell(c.append("div").style("color", th.muted)).attr("title", m.label).text(m.label);
+    const big = c.append("div").style("font-size", "19px").style("font-weight", 600).style("white-space", "nowrap").style("overflow", "hidden").text(show(m, a));
+    if (a != null && m.unitText && !m.percent) big.append("span").style("font-size", fs - 1 + "px").style("font-weight", 400).style("color", th.muted).style("margin-left", "2px").text(m.unitText);
+    if (word) { const d = gapOf(m, total), r = ratioOf(m, total); ell(c.append("div").style("color", toneOf(m, d))).text(d == null ? `${word}なし` : m.percent || r == null ? `${word}差 ${showGap(m, d)}` : `${word}比 ${pct(r)}`); }
+  }
+  const m = cur, isLine = !!m.rate, hasPlan = !!m.plan && pts.some(o => m.get(o.v, "plan") != null);
+  const cap = app.append("div").style("display", "flex").style("gap", "14px").style("align-items", "center").style("flex", "none").style("height", "18px");
+  ell(cap.append("span").style("font-weight", 600)).text(`${m.label}の推移`);
+  const mark = (text, plan) => { const s = cap.append("span").style("display", "flex").style("align-items", "center").style("gap", "5px").style("color", th.muted), flat = plan || isLine; s.append("span").style("width", "12px").style("height", flat ? "0" : "10px").style("border-top", flat ? `2px ${plan && isLine ? "dashed" : "solid"} ${plan ? th.text : accent}` : null).style("background", flat ? null : accent); s.append("span").text(text); };
+  if (hasPlan) { mark("実績"); mark(word, true); }
+  const box = app.append("div").style("flex", 1).style("min-height", 0).node(), W = Math.max(120, box.clientWidth), H = Math.max(60, box.clientHeight);
+  const data = pts.map(o => ({ ...o, a: m.get(o.v, "actual"), p: hasPlan ? m.get(o.v, "plan") : null })), vals = data.flatMap(o => [o.a, o.p]).filter(v => v != null), top = 26, bottom = H - 34;
+  const va = ctx.valueAxis({ min: d3.min(vals) ?? 0, max: d3.max(vals) ?? 1, length: bottom - top, size: F.axis.size, includeZero: !isLine });
+  const step = Math.abs((va.ticks[1] ?? 1) - (va.ticks[0] ?? 0)) * (m.percent ? 100 : 1 / (m.div ?? 1)), dec = step >= 1 ? 0 : Math.min(2, Math.ceil(-Math.log10(step))), labels = va.ticks.map(t => m.percent ? num(t * 100, dec) + "%" : num(t / (m.div ?? 1), dec));
+  const left = Math.max(...labels.map(t => ctx.text.width(t, F.axis.size))) + 8, y = d3.scaleLinear(va.domain, [bottom, top]), x = d3.scaleBand(data.map((_, i) => i), [left, W - 4]).paddingInner(0.25).paddingOuter(0.15), bw = x.bandwidth(), cx = i => x(i) + bw / 2;
+  const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).style("display", "block"), axisText = (s, tx, ty, anchor) => svg.append("text").attr("x", tx).attr("y", ty).attr("text-anchor", anchor).style("font", F.axis.css).attr("fill", F.axis.color).text(s);
+  if (m.unitText && !m.percent) axisText(`(${m.unitText})`, 0, 11, "start");
+  va.ticks.forEach((t, i) => { svg.append("line").attr("x1", left).attr("x2", W).attr("y1", y(t)).attr("y2", y(t)).attr("stroke", t === 0 ? th.muted : th.line).attr("stroke-dasharray", t === 0 ? null : "1 3"); axisText(labels[i], left - 5, y(t) + F.axis.size * 0.35, "end"); });
+  // 横軸：月別は年度、日別は月で区切る
+  const band = o => daily ? `${o.d.getFullYear()}年${o.d.getMonth() + 1}月` : `${o.d.getFullYear() - (o.d.getMonth() + 1 < FIRST_MONTH ? 1 : 0)}年度`;
+  d3.groups(data.map((o, i) => ({ i, b: band(o) })), o => o.b).forEach(([b, a], k) => { const x0 = x(a[0].i), x1 = x(a.at(-1).i) + bw; if (k) svg.append("line").attr("x1", x0 - x.step() * 0.125).attr("x2", x0 - x.step() * 0.125).attr("y1", top).attr("y2", H).attr("stroke", th.muted).attr("stroke-dasharray", "1 2"); axisText(ctx.text.fit(b, Math.max(30, x1 - x0), F.axis.size), (x0 + x1) / 2, H - 4, "middle"); });
+  const short = o => daily ? String(o.d.getDate()) : o.d.getMonth() + 1 + (x.step() >= 30 ? "月" : ""), every = [1, 2, 3, 6].find(k => ctx.text.width("12", F.axis.size) + 3 <= x.step() * k) ?? 12;
+  data.forEach((o, i) => { if ((daily ? o.d.getDate() - 1 : (o.d.getMonth() + 1 - FIRST_MONTH + 12) % 12) % every === 0) axisText(short(o), cx(i), bottom + 14, "middle"); });
+  if (isLine) for (const [k, c, w, dash] of [["p", th.text, 1.5, "4 3"], ["a", accent, 2, null]]) svg.append("path").attr("d", d3.line().defined(o => o[k] != null).x((_, i) => cx(i)).y(o => y(o[k]))(data)).attr("fill", "none").attr("stroke", c).attr("stroke-width", w).attr("stroke-dasharray", dash);
+  const tip = o => `${long(o.d)} ${m.label} ${show(m, o.a)}${m.percent ? "" : m.unitText}` + (o.p == null ? "" : `、${word} ${show(m, o.p)}${m.percent ? "" : m.unitText}`);
+  data.forEach((o, i) => {
+    const g = svg.append("g").style("cursor", "pointer").attr("opacity", picked.size && !on(o) ? 0.35 : 1).on("click", e => ctx.select(o.rows, e)).on("contextmenu", e => ctx.contextMenu(o.rows, e));
+    g.append("rect").attr("x", x(i) - x.step() * 0.125).attr("width", x.step()).attr("y", top).attr("height", bottom - top + 18).attr("fill", "transparent");
+    if (o.a != null && isLine) g.append("circle").attr("cx", cx(i)).attr("cy", y(o.a)).attr("r", Math.min(4, bw / 2)).attr("fill", accent);
+    if (o.a != null && !isLine) g.append("rect").attr("x", x(i)).attr("width", bw).attr("y", y(Math.max(0, o.a))).attr("height", Math.abs(y(o.a) - y(0))).attr("fill", accent);
+    if (o.p != null && !isLine) for (const [c, w] of hc ? [[th.background, 6], [th.text, 2]] : [[th.text, 2]]) g.append("line").attr("x1", cx(i) - x.step() * 0.46).attr("x2", cx(i) + x.step() * 0.46).attr("y1", y(o.p)).attr("y2", y(o.p)).attr("stroke", c).attr("stroke-width", w);
+    if (o.a != null && !isLine && ctx.text.width(show(m, o.a), fs) + 4 <= bw) { const b = ctx.barLabel({ from: y(0), to: y(o.a), end: o.a < 0 ? "bottom" : "top", thickness: bw, middle: cx(i), text: show(m, o.a), position: "insideBase", fill: accent }); if (b.show) g.append("text").attr("x", b.x).attr("y", b.y).attr("text-anchor", b.anchor).style("font", F.label.css).attr("fill", b.color).text(b.text); }
+    g.append("title").text(tip(o)); ctx.keyboard(g.node(), o.rows, tip(o));
+  });
+};
+draw();
+```
+
+## 内訳の表
+
+必要なフィールド：項目（1 つ以上。2 つ以上は階層）＋ 数値（1 つ以上。「売上実績」「売上計画」のような組にすると比較を表示）
+
+```js
+// 内訳の表：文字の列ごとに、実績・比較の相手・差・比・差の棒を表示する。列が 2 つ以上なら、追加した順に階層になり、階層と順位を切り替えられる。
+// 列：項目（文字の列を 1 つ以上。例：地域・店舗）＋ 数値（1 つ以上）＋ 並び順（任意。「並び順」という名前の数値）
+// 数値：「売上実績」「売上計画」のように名前を付けると、実績と比較の相手を 1 組にして差と比を表示する。複数の組を追加すると、指標をクリックで切り替えられる。
+//   比較の相手は 計画・予算・目標・見込・前年 のどれか 1 種類。比較の相手が無くても使用できる。
+// 率と単価は、率のメジャーを追加せず、下の RATES で分子と分母を指定する（まとめた行で、合計 ÷ 合計を計算するため）。
+// 数値は合計できるメジャー（金額・数量・時間・件数）に限る。平均・重複を除いた件数・期末の残高は、合計が誤った数値になる。
+// 比較の相手が無ければ、実績・構成比・棒を表示する。行の順は実績の大きい順で、見出しをクリックすると並べ替えられる。
+// 行をクリックすると、ほかのビジュアルが絞り込まれる。項目を変えて複数並べ、「KPI と推移」を追加すると、1 ページで全体と内訳を確認できる。
+
+// ---- 設定 ----
+const RATES = [                                    // 率・単価。分子と分母の両方が追加されているときだけ表示する。unit を書かなければ %
+  { name: "粗利率", top: "粗利", bottom: "売上" },
+  { name: "単価", top: "売上", bottom: "数量", unit: "円" },
+];
+const LOWER = /(費|費用|原価|コスト|残業時間|不良数|クレーム件数)$/;   // 少ないほうが良い指標の名前
+const VERSUS = ["計画", "予算", "目標", "見込", "前年"];   // 比較の相手を表す語
+
+const draw = () => {
+  d3.select(ctx.el).selectAll("*").remove();
+  const th = ctx.theme, F = ctx.fonts, hc = ctx.highContrast, st = ctx.state, R = ctx.data.rows, cols0 = ctx.data.columns;
+  const dims = cols0.filter(c => c.type === "text"), orderCol = cols0.find(c => c.type === "number" && c.name === "並び順");
+  const nums = cols0.filter(c => c.type === "number" && c !== orderCol), summable = nums.filter(c => !/%/.test(c.format ?? "")), skipped = nums.filter(c => !summable.includes(c));
+  if (!dims.length) return ctx.message("文字の列（項目）を追加してください");
+  if (!summable.length) return ctx.message("合計できる数値を追加してください（例：売上実績・売上計画）");
+  if (!R.length) return ctx.message("この条件に該当するデータがありません");
+
+  // ---- 指標：名前から実績と比較の相手を組にする（「売上実績」と「売上計画」→ 売上）----
+  const word = VERSUS.find(w => summable.some(c => c.name.includes(w))) ?? null;
+  const baseOf = name => [...VERSUS, "実績", "の合計"].reduce((s, w) => s.replace(w, ""), name).replace(/^[\s_・／/]+|[\s_・／/]+$/g, "");
+  const metrics = [];
+  for (const c of summable) {
+    const w = VERSUS.find(v => c.name.includes(v)), key = baseOf(c.name);
+    if (w && w !== word) continue;                 // 比較の相手が 2 種類あるときは、VERSUS の先の語だけを使用する
+    let m = metrics.find(x => x.key === key); if (!m) metrics.push(m = { key, label: key || "実績", lower: LOWER.test(key) });
+    m[w ? "plan" : "actual"] = c.name; m.column ??= c.name;
+  }
+  // 「売上」と「計画」のように、比較の相手の名前に指標の名前が無いときは、指標が 1 つなら組にする
+  const bare = metrics.find(m => !m.actual && !m.key), single = metrics.filter(m => m.actual);
+  if (bare && single.length === 1 && !single[0].plan) { single[0].plan = bare.plan; metrics.splice(metrics.indexOf(bare), 1); }
+  const lone = metrics.filter(m => !m.actual).map(m => m.plan), list = metrics.filter(m => m.actual);
+  if (!list.length) return ctx.message(`実績の数値を追加してください（現在は ${lone.join("・")} だけです）`);
+  for (const m of list) m.get = (v, s) => m[s] ? v[m[s]] : null;
+  for (const q of RATES) {
+    const t = list.find(m => m.key === q.top), b = list.find(m => m.key === q.bottom);
+    if (t && b) list.push({ key: q.name, label: q.name, rate: true, percent: !q.unit, unitText: q.unit ?? "", plan: t.plan && b.plan, get: (v, s) => { const x = t.get(v, s), y = b.get(v, s); return x != null && y > 0 ? x / y : null; } });
+  }
+  // null のままの値は 0 と区別する（計画の無い項目に「計画 0」と表示しない）
+  const names = summable.map(c => c.name), sumOf = rows => { const v = {}; for (const k of names) { let s = null; for (const r of rows) if (r[k] != null) s = (s ?? 0) + r[k]; v[k] = s; } return v; };
+  const all = sumOf(R), picked = new Set(ctx.hasSelection() ? R.filter(r => ctx.isSelected(r)) : []);
+  // 単位は、このビジュアルに渡された行の合計から決める。並べたビジュアルも同じ絞り込みなら同じ単位になる
+  for (const m of list) if (!m.rate) { const big = Math.max(Math.abs(m.get(all, "actual") ?? 0), Math.abs(m.get(all, "plan") ?? 0)); m.unit = ctx.unit(big, { fixed: big >= 1e9 ? "百万" : big >= 1e6 ? "千" : "なし", column: m.column }); m.div = big >= 1e9 ? 1e6 : big >= 1e6 ? 1e3 : 1; m.unitText = m.unit.text; }
+  const num = (v, d = 0) => (Math.round(v * 10 ** d) === 0 ? 0 : v).toLocaleString("ja-JP", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const show = (m, v) => v == null ? "—" : m.percent ? num(v * 100, 1) + "%" : num(v / (m.div ?? 1));
+  const gapOf = (m, v) => { const a = m.get(v, "actual"), p = m.get(v, "plan"); return a == null || p == null ? null : a - p; };
+  const showGap = (m, d) => { if (d == null) return "—"; const k = m.percent ? 1 : 0, x = m.percent ? d * 100 : d / (m.div ?? 1); return (Math.round(x * 10 ** k) > 0 ? "+" : "") + num(x, k) + (m.percent ? "pt" : ""); };
+  const toneOf = (m, d) => hc || d == null || /^[+-]?0(\.0)?(pt)?$/.test(showGap(m, d)) ? th.text : (m.lower ? d < 0 : d > 0) ? th.goodText : th.badText;
+  const ratioOf = (m, v) => { const p = m.get(v, "plan"), a = m.get(v, "actual"); return a == null || !(p > 0) ? null : a / p; };
+  const pct = v => v == null ? "—" : num(v * 100, 1) + "%";
+  const cur = list.find(m => m.key === st.metric) ?? list[0];
+
+  // ---- 外枠 ----
+  const accent = hc ? th.text : ctx.color(0), stroke = hc ? th.text : d3.interpolateRgb(th.background, th.text)(0.12), soft = hc ? th.background : d3.interpolateRgb(th.background, accent)(0.14), fs = F.label.size;
+  const app = d3.select(ctx.el).append("div").style("position", "absolute").style("inset", "0").style("display", "flex").style("flex-direction", "column").style("box-sizing", "border-box")
+    .style("padding", "8px 10px").style("font", F.label.css).style("color", th.text).style("background", th.background).style("forced-color-adjust", "none").style("color-scheme", d3.hsl(th.background).l < 0.5 ? "dark" : "light");
+  const ell = s => s.style("overflow", "hidden").style("text-overflow", "ellipsis").style("white-space", "nowrap");
+  const button = (el, on, text, f) => el.append("button").attr("type", "button").attr("aria-pressed", on).style("all", "unset").style("cursor", "pointer").style("padding", "1px 8px").style("background", on ? soft : th.background).style("font-weight", on ? 600 : 400).style("text-decoration", hc && on ? "underline" : null).text(text)
+    .on("click", e => { e.stopPropagation(); f(); draw(); }).on("focus", e => e.currentTarget.matches(":focus-visible") && d3.select(e.currentTarget).style("outline", `2px solid ${th.text}`).style("outline-offset", "-2px")).on("blur", e => d3.select(e.currentTarget).style("outline", null));
+  const header = (title, note) => {
+    const h = app.append("div").style("display", "flex").style("align-items", "center").style("gap", "8px").style("height", "24px").style("flex", "none");
+    ell(h.append("span").style("font-size", fs + 2 + "px").style("font-weight", 600)).attr("title", title).text(title);
+    const text = [note, skipped.length ? `${skipped.map(c => c.name).join("・")} は合計できないため表示していません（RATES で指定）` : "", lone.length ? `${lone.join("・")} に対応する実績がありません` : ""].filter(Boolean).join("。");
+    ell(h.append("span").style("color", th.muted).style("min-width", 0).style("flex", 1)).attr("title", text).text(text);
+    return h;
+  };
+
+  // ================ 内訳の表 ================
+  const LEVELS = dims.map(c => c.name), leaf = LEVELS.at(-1), deep = LEVELS.length > 1, nodes = [];
+  const node = (name, depth, path) => ({ name, depth, path, kids: new Map(), rows: [] }), root = node("合計", -1, "");
+  for (const r of R) { let nd = root; nd.rows.push(r); LEVELS.forEach((l, d) => { const k = String(r[l] ?? "（空白）"); let c = nd.kids.get(k); if (!c) nd.kids.set(k, c = node(k, d, nd.path + "/" + k)); c.rows.push(r); nd = c; }); }
+  const finish = nd => { nd.v = sumOf(nd.rows); if (nd !== root) nodes.push(nd); nd.kids.forEach(finish); }; finish(root);
+  const flat = deep && (st.flat ?? false), m = cur, one = list.length === 1;
+  // 実績はあるが比較の相手が無い行を含む項目。比は「実績の全部 ÷ 一部の計画」になるため、名前に ※ を付け、良い・悪いの色と棒を付けない
+  const lacks = new Set(m.plan && m.get(root.v, "plan") != null ? R.filter(r => { const v = sumOf([r]); return m.get(v, "actual") != null && m.get(v, "plan") == null; }) : []);
+  const partial = nd => lacks.size > 0 && m.get(nd.v, "plan") != null && nd.rows.some(r => lacks.has(r)), missing = lacks.size > 0;
+  // 数値の名前が「実績」「計画」だけのときは、少ないほうが良いかを項目の名前で判定する（科目の表：売上高は多いほうが、材料費は少ないほうが良い）
+  const costly = r => LEVELS.some(l => LOWER.test(r[l] ?? "")), byRow = !m.key && !m.rate, lowerOf = nd => m.lower || (byRow && nd.rows.every(costly));
+  const mixes = rows => byRow && rows.some(costly) && !rows.every(costly), mixed = mixes(R);   // 収益と費用の合計は意味が無いので表示しない
+  const h = header(`${flat || !deep ? leaf : LEVELS[0]}別`, [!m.percent && m.unitText ? `${m.label}（${m.unitText}）` : one ? "" : m.label, missing ? `※ ${word}なしを含む` : "", mixed ? "収益と費用が混在するため合計なし" : ""].filter(Boolean).join("。"));
+  const group = () => h.append("span").style("display", "flex").style("flex", "none").style("border", `1px solid ${stroke}`).style("border-radius", "4px").style("overflow", "hidden");
+  if (!one) { // 指標の切り替え。入りきらなければ、クリックするたびに次の指標にする
+    const wide = d3.sum(list, q => ctx.text.width(q.label, fs) + 20) < (ctx.width - 20) * 0.5, g = group();
+    if (wide) list.forEach(q => button(g, q === m, q.label, () => { st.metric = q.key; st.sort = null; })); else button(g, true, `${m.label} ›`, () => { st.metric = list[(list.indexOf(m) + 1) % list.length].key; st.sort = null; }).attr("title", "クリックで次の指標に切り替え");
+  }
+  if (deep) { const g = group(); [[false, "階層"], [true, "順位"]].forEach(([v, t]) => button(g, flat === v, t, () => { st.flat = v; })); }
+
+  // ---- 列：計画・実績・差・比・差の棒。比較の相手が無ければ、実績・構成比・棒。幅が余れば、ほかの指標の実績を追加する ----
+  const A = nd => m.get(nd.v, "actual"), P = nd => m.get(nd.v, "plan"), G = nd => gapOf(m, nd.v), tot = A(root);
+  const share = !m.rate && !mixed && tot > 0 && [...root.kids.values()].every(k => (A(k) ?? 0) >= 0);
+  const cols = m.plan ? [{ label: word, val: P, show: v => show(m, v) }, { label: "実績", val: A, show: v => show(m, v) }, { label: "差", val: G, show: v => showGap(m, v), color: (v, nd) => partial(nd) ? th.muted : toneOf({ ...m, lower: lowerOf(nd) }, v) }, ...(m.percent ? [] : [{ label: `${word}比`, val: nd => ratioOf(m, nd.v), show: pct }])]
+    : [{ label: m.key ? m.label : "実績", val: A, show: v => show(m, v) }, ...(share ? [{ label: "構成比", val: nd => (A(nd) ?? 0) / tot, show: pct }] : [])];
+  // 列の幅は、合計と、最も大きい項目・最も小さい項目の文字の長さで決める。余白は左右 8px ずつ
+  const ends = c => { const v = nodes.map(c.val).filter(x => x != null); return v.length ? d3.extent(v) : [null]; };
+  const wOf = c => Math.ceil(Math.max(ctx.text.width(c.label + " ▼", fs) * 1.08, ctx.text.width(c.show(c.val(root)), fs) * 1.08, ...ends(c).map(v => ctx.text.width(c.show(v), fs)))) + 18;
+  const rank = c => c.val === A ? 0 : c.label.endsWith("比") ? 1 : c.val === G ? 2 : 3;   // 幅が狭いときに残す順：実績、比、差、比較の相手
+  const inner = ctx.width - 20 - 16; let room = inner - Math.min(140, Math.max(inner * 0.34, 110)); const keep = new Set();
+  for (const c of [...cols].sort((a, b) => rank(a) - rank(b))) { c.w = wOf(c); if (room >= c.w || !keep.size) { keep.add(c); room -= c.w; } }
+  const use = cols.filter(c => keep.has(c));
+  if (room >= 56) { const w = Math.min(90, room); use.push({ label: "", bar: true, w }); room -= w; }
+  for (const q of list) if (q !== m) { const c = { label: q.label, title: q.label + (q.unitText && !q.percent ? `（${q.unitText}）` : ""), val: nd => q.get(nd.v, "actual"), show: v => show(q, v) }; c.w = wOf(c); if (room >= c.w) { use.push(c); room -= c.w; } }
+  const sortCol = use.find(c => !c.bar && c.label === st.sort?.label) ?? (orderCol ? null : cols.find(c => c.val === A)), dir = st.sort && sortCol?.label === st.sort.label ? st.sort.dir : -1;
+  const ord = nd => d3.min(nd.rows, r => r[orderCol.name]), order = a => [...a].sort((p, q) => { if (!sortCol) return ord(p) - ord(q); const i = sortCol.val(p), j = sortCol.val(q); return i == null ? (j == null ? 0 : 1) : j == null ? -1 : dir * (i - j); });
+  const lines = flat ? order(nodes.filter(nd => !nd.kids.size)) : [], walk = nd => order(nd.kids.values()).forEach(k => { lines.push(k); walk(k); });
+  if (!flat) walk(root);
+
+  // ---- 差の棒。長さは、すべての項目の中で最も大きい値を基準にする（折りたたみで長さが変わらない）----
+  const barVal = nd => m.plan ? G(nd) : A(nd), barMax = d3.max(lines.filter(l => !partial(l)), l => Math.abs(barVal(l) ?? 0)) || 1, both = m.plan || lines.some(l => barVal(l) < 0);
+  const bar = (cell, _, { node: nd, kind }) => {
+    if (kind === "total") return;
+    const d = partial(nd) ? null : barVal(nd), good = m.plan ? (lowerOf(nd) ? d < 0 : d > 0) : true, b = d3.select(cell);
+    b.append("i").style("position", "absolute").style("left", both ? "50%" : 0).style("top", "2px").style("bottom", "2px").style("border-width", "0 0 0 1px").style("border-color", stroke);
+    if (d) b.append("i").style("position", "absolute").style("top", "26%").style("height", "48%").style("box-sizing", "border-box").style("width", Math.max(1, Math.abs(d) / barMax * (both ? 48 : 98)) + "%").style(d > 0 ? "left" : "right", both ? "50%" : 0).style("background", hc ? (good ? th.text : th.background) : !m.plan ? accent : good ? th.good : th.bad).style("border", hc ? `1px ${good ? "solid" : "dashed"} ${th.text}` : "0");
+  };
+
+  // ---- 表：罫線・階層の囲み・固定・折りたたみ・選択は ctx.table が行う ----
+  const chosen = R.filter(r => picked.has(r)), totalRows = picked.size ? chosen : R;   // 選択中は選択した行の合計にし、KPI と一致させる
+  const sumNode = { ...root, rows: totalRows, v: sumOf(totalRows) }, few = root.kids.size <= 6;   // 最初の階層の項目が少なければ、最初から展開する
+  const row = (nd, i) => ({ names: [flat ? `${i + 1}. ${nd.name}` : [nd.name, nd.depth]], mark: partial(nd) ? "※" : "", node: nd, source: nd.rows, closed: nd.depth > 0 || !few });
+  const total = { names: [picked.size ? "選択した行の合計" : "合計"], mark: partial(sumNode) ? "※" : "", kind: "total", node: sumNode, source: picked.size ? chosen : undefined };
+  const heading = flat ? leaf : ctx.text.width(LEVELS.join(" ＞ "), fs) <= inner - d3.sum(use, c => c.w) ? LEVELS.join(" ＞ ") : LEVELS[0];
+  ctx.table({
+    key: flat ? "順位" : "階層", fill: true, dense: true, area: { x: 10, y: 36, width: ctx.width - 20, height: ctx.height - 44 },
+    rowHeaders: [heading], rows: [...lines.map(row), ...(mixes(totalRows) ? [] : [total])],
+    columns: use.map(c => c.bar ? { label: "", width: c.w, render: bar } : {
+      label: c.label, title: c.title ?? c.label, width: c.w, format: (_, r) => c.show(c.val(r.node)),
+      color: (_, r) => { const v = c.val(r.node); return v == null ? th.muted : c.color?.(v, r.node); },
+      sorted: sortCol === c ? (dir < 0 ? "desc" : "asc") : undefined,
+      onClick: () => { st.sort = { label: c.label, dir: sortCol === c ? -dir : -1 }; draw(); },
+    }),
+  });
+};
+draw();
+```
+
 ## 階層軸の縦棒
 
 必要なフィールド：年度・四半期・月など ＋ 数値 1 つ
@@ -1263,6 +1551,229 @@ if (ctx.state.scroll) { wrap.node().scrollLeft = ctx.state.scroll[0]; wrap.node(
 renderRows();
 };
 draw();
+```
+
+## 期間比較表
+
+必要なフィールド：科目（上のレベルから 1〜3 列）＋ 数値 2 つ（前期・当期の順）＋ 並び順（任意）
+
+```js
+// 期間比較表：決算資料の損益計算書の形。科目の階層を入れ子の囲みで示し、前期・当期・増減・増減率を並べる。
+// 列：科目の列（上のレベルから順に 1〜3 つ。例：大科目・科目・内訳）＋ 数値 2 つ（前期・当期の順）＋ 並び順（任意。「並び順」という名前の数値）
+// 親の金額は子の合計。内訳の無い科目は、下のレベルの列を空白にする。▾ をクリックすると内訳を折りたたむ。
+// Power BI は科目を名前の順で渡すので、損益計算書の順に並べるには「並び順」が必要。
+// 行をクリックすると、ほかのビジュアルが絞り込まれる。見た目は書式の「このグラフの設定」で選択する。
+
+// ---- 設定 ----
+const CALC = [    // 計算する行。plus の科目を足し、minus の科目を引く。式にある最後の科目の下に表示する。科目が無ければ表示しない
+  { name: "売上総利益", plus: ["売上高"], minus: ["売上原価"] },
+  { name: "営業利益", plus: ["売上高"], minus: ["売上原価", "販売費及び一般管理費"], total: true },
+];
+const SUBTOTAL = "top";    // 親の行の位置。"top" は内訳の上、"bottom" は内訳の下
+const LOOKS = { "薄い塗り": "soft", "線だけ": "line", "段階の塗り": "step" };
+// --------------
+
+const set = ctx.params({ "見た目": { type: "choice", options: Object.keys(LOOKS) }, "縦の罫線": { type: "toggle", default: false } });
+const nameOf = c => c.name.replace(/ の(合計|平均)$/, "").replace(/^Sum of /, "");
+const isOrder = c => c.type === "number" && /並び順|順序|順番|sort|order/i.test(c.name);
+const levels = ctx.data.columns.filter(c => c.type === "text"), order = ctx.data.columns.find(isOrder);
+const nums = ctx.data.columns.filter(c => c.type === "number" && !isOrder(c));
+if (!levels.length || nums.length !== 2) return ctx.message("科目の列と、数値を 前期・当期 の順に 2 つ追加してください");
+if (nums.some(c => /%/.test(c.format ?? ""))) return ctx.message("率は合計できません。金額や数量の数値を追加してください");
+if (!ctx.data.rows.length) return ctx.message("この条件に該当するデータがありません");
+// 追加した順が逆でも、名前で分かるときは前期を左にする
+const past = nums.filter(c => /前|昨|計画|予算|目標/.test(c.name)), prev = past.length === 1 ? past[0] : nums[0], cur = nums.find(c => c !== prev);
+
+// ---- 階層にまとめる ----
+const rows = order ? [...ctx.data.rows].sort((a, b) => (a[order.name] ?? Infinity) - (b[order.name] ?? Infinity)) : ctx.data.rows;
+const add = (a, b) => b == null ? a : (a ?? 0) + b;
+const top = new Map();
+for (const r of rows) {
+  let map = top;
+  for (const [i, c] of levels.entries()) {
+    const v = r[c.name];
+    if (i && (v == null || v === "")) break;    // 下のレベルが空白なら、ここまでの科目の金額
+    const name = v == null || v === "" ? "（空白）" : ctx.format(v, c.name);
+    if (!map.has(name)) map.set(name, { name, level: i, p: null, a: null, source: [], kids: new Map() });
+    const node = map.get(name);
+    node.p = add(node.p, r[prev.name]); node.a = add(node.a, r[cur.name]); node.source.push(r);
+    map = node.kids;
+  }
+}
+
+// ---- 表の行 ----
+const values = (p, a) => ({ p, a, d: p == null || a == null ? null : a - p, g: p > 0 && a != null ? a / p - 1 : null });
+const flat = n => {
+  const me = { names: [[n.name, n.level]], values: values(n.p, n.a), source: n.source }, kids = [...n.kids.values()].flatMap(flat);
+  return SUBTOTAL === "bottom" ? [...kids, me] : [me, ...kids];
+};
+const names = [...top.keys()], body = [];
+names.forEach((name, i) => {
+  body.push(...flat(top.get(name)));
+  for (const c of CALC) {
+    const used = [...c.plus, ...c.minus], at = used.map(x => names.indexOf(x));
+    if (at.includes(-1) || Math.max(...at) !== i) continue;
+    const calc = k => c.plus.reduce((s, x) => s + (top.get(x)[k] ?? 0), 0) - c.minus.reduce((s, x) => s + (top.get(x)[k] ?? 0), 0);
+    body.push({ names: [c.name], kind: c.total ? "total" : "sub", values: values(calc("p"), calc("a")) });
+  }
+});
+
+// ---- 数値の表記：単位は表全体で 1 つ。負の数は △ ----
+const big = d3.max(body, r => Math.max(Math.abs(r.values.p ?? 0), Math.abs(r.values.a ?? 0))) || 0;
+const unit = ctx.unit(big, { column: cur.name, fixed: big >= 1e9 ? "百万" : big >= 1e6 ? "千" : "なし" });
+const num = v => { const n = Math.round(v / unit.divisor) || 0; return (n < 0 ? "△" : "") + Math.abs(n).toLocaleString("ja-JP"); };
+const signed = v => v == null ? "–" : (Math.round(v / unit.divisor) > 0 ? "+" : "") + num(v);
+const rate = v => { if (v == null) return "–"; const n = Math.round(v * 1000) / 10 || 0; return (n < 0 ? "△" : n > 0 ? "+" : "") + Math.abs(n).toFixed(1) + "%"; };
+const show = v => v == null ? "–" : num(v);
+ctx.table({
+  rowHeaders: [levels.map(nameOf).join("・")],
+  columns: [
+    { label: nameOf(prev), key: "p", format: show },
+    { label: nameOf(cur), key: "a", format: show, emphasis: true },
+    { label: "増減", key: "d", format: signed },
+    { label: "増減率", key: "g", format: rate },
+  ],
+  rows: body,
+  subtotal: SUBTOTAL,
+  unit: unit.text ? `（${unit.text}）` : "",
+  look: LOOKS[set["見た目"]],
+  lines: set["縦の罫線"] ? "grid" : "rows",
+});
+```
+
+## 縦結合の表
+
+必要なフィールド：項目（2 列以上。地域・店舗など）＋ 数値（1 つ以上）＋ 並び順（任意）
+
+```js
+// 縦結合の表：左の項目（地域など）が同じ行を 1 つのセルに結合し、まとまりごとの小計と合計を表示する。
+// 列：項目の列（文字の列。左から順に 2 つ以上。例：地域・店舗）＋ 数値（1 つ以上）＋ 並び順（任意。「並び順」という名前の数値）
+// 数値は合計できる金額・数量・件数に限る。書式が % の数値は、小計と合計を「–」にする（率は足しても平均しても誤った数値になるため）。
+// 行をクリックすると、ほかのビジュアルが絞り込まれる。結合したセルをクリックすると、そのまとまりの行をすべて選択する。
+// 見た目は書式の「このグラフの設定」で選択する。
+
+// ---- 設定 ----
+const SUBTOTAL = "小計";    // まとまりごとの小計の名前。"" なら表示しない
+const TOTAL = "合計";       // 合計の名前。"" なら表示しない
+const LOOKS = { "薄い塗り": "soft", "線だけ": "line", "段階の塗り": "step" };
+// --------------
+
+const set = ctx.params({ "見た目": { type: "choice", options: Object.keys(LOOKS) }, "縦の罫線": { type: "toggle", default: false } });
+const nameOf = c => c.name.replace(/ の(合計|平均)$/, "").replace(/^Sum of /, "");
+const isOrder = c => c.type === "number" && /並び順|順序|順番|sort|order/i.test(c.name);
+const items = ctx.data.columns.filter(c => !c.isMeasure && !isOrder(c)), order = ctx.data.columns.find(isOrder);
+const nums = ctx.data.columns.filter(c => c.isMeasure && c.type === "number" && !isOrder(c));
+if (items.length < 2 || !nums.length) return ctx.message("項目の列を左から順に 2 つ以上と、数値を 1 つ以上追加してください（例：地域・店舗・売上）");
+if (!ctx.data.rows.length) return ctx.message("この条件に該当するデータがありません");
+const summable = c => !/%/.test(c.format ?? "");
+const sum = (rows, c) => { if (!summable(c)) return null; let s = null; for (const r of rows) if (r[c.name] != null) s = (s ?? 0) + r[c.name]; return s; };
+
+// ---- 左の項目から順にまとめる（同じ名前を続けて並べる）----
+const rows = order ? [...ctx.data.rows].sort((a, b) => (a[order.name] ?? Infinity) - (b[order.name] ?? Infinity)) : ctx.data.rows;
+const label = (r, c) => r[c.name] == null || r[c.name] === "" ? "（空白）" : ctx.format(r[c.name], c.name);
+const total = list => Object.fromEntries(nums.map(c => [c.name, sum(list, c)]));
+const build = (list, k, path) => [...d3.group(list, r => label(r, items[k]))].flatMap(([name, group]) => {
+  const names = [...path, name];
+  if (k === items.length - 1) return group.map(r => ({ names, values: Object.fromEntries(nums.map(c => [c.name, r[c.name]])), source: [r] }));
+  const inner = build(group, k + 1, names);
+  // 1 行だけのまとまりには小計を付けない
+  if (k === 0 && SUBTOTAL && inner.length > 1) inner.push({ names: [name, SUBTOTAL], kind: "sub", values: total(group), source: group });
+  return inner;
+});
+const body = build(rows, 0, []);
+if (TOTAL) body.push({ names: [TOTAL], kind: "total", values: total(rows) });
+
+ctx.table({
+  rowHeaders: items.map((c, i) => ({ label: c.name, merge: i < items.length - 1 })),
+  columns: nums.map(c => ({ label: nameOf(c), key: c.name, format: v => v == null ? "–" : ctx.format(v, c.name) })),
+  rows: body,
+  look: LOOKS[set["見た目"]],
+  lines: set["縦の罫線"] ? "grid" : "rows",
+});
+```
+
+## 月次推移表
+
+必要なフィールド：項目（1〜2 列）＋ 日付 ＋ 数値 1 つ ＋ 並び順（任意）
+
+```js
+// 月次推移表：行に科目や製品、列に年度・四半期・月を並べ、四半期と年度の計を表示する。
+// 列：項目の列（1〜2 つ。2 つなら 区分・科目 の順）＋ 日付（月ごとの日付の列、または「2026/04」の形の文字）＋ 数値 1 つ ＋ 並び順（任意。「並び順」という名前の数値）
+// 日付は、自動の日付の階層（年・四半期・月・日）ではなく日付そのものを追加する。月の列はデータにある月だけを表示する。
+// 数値は合計できる金額・数量・件数に限る（四半期・年度・合計は月の値の合計）。
+// 横にスクロールしても項目の列は左に残る。行をクリックすると、ほかのビジュアルが絞り込まれる。見た目は書式の「このグラフの設定」で選択する。
+
+// ---- 設定 ----
+const START = 4;            // 年度の始まりの月
+const TOTAL = "合計";       // 合計の名前。項目を足す意味が無い表（売上と費用が並ぶなど）では "" にして非表示にする
+const LOOKS = { "薄い塗り": "soft", "線だけ": "line", "段階の塗り": "step" };
+// --------------
+
+const set = ctx.params({ "見た目": { type: "choice", options: Object.keys(LOOKS) }, "縦の罫線": { type: "toggle", default: false }, "四半期の計": { type: "toggle", default: true } });
+const isOrder = c => c.type === "number" && /並び順|順序|順番|sort|order/i.test(c.name);
+const cols = ctx.data.columns, order = cols.find(isOrder), nums = cols.filter(c => c.type === "number" && c.isMeasure && !isOrder(c));
+const periodOf = v => v == null || v === "" ? null : ctx.period(v, { start: START });
+const isMonth = c => !c.isMeasure && !isOrder(c) && ctx.data.rows.some(r => r[c.name] != null) && ctx.data.rows.every(r => r[c.name] == null || periodOf(r[c.name]));
+if (!ctx.data.rows.length && cols.length) return ctx.message("この条件に該当するデータがありません");
+const date = cols.find(c => c.type === "date") ?? cols.find(isMonth), items = cols.filter(c => !c.isMeasure && c !== date && !isOrder(c));
+if (!date || !items.length || items.length > 2 || nums.length !== 1) return ctx.message("項目の列（1〜2 つ）と、日付の列、数値 1 つを追加してください。日付は「日付の階層」ではなく日付そのものを選択します");
+const val = nums[0];
+if (/%/.test(val.format ?? "")) return ctx.message("率は合計できません。金額や数量の数値を追加してください");
+
+// ---- 列：年度 → 四半期 → 月 ----
+const pad = n => String(n).padStart(2, "0");
+const months = new Map(), blank = [];
+const periods = new Map(ctx.data.rows.map(r => [r, periodOf(r[date.name])]));
+for (const [r, p] of periods) if (p) months.set(`${p.calendarYear}-${pad(p.month)}`, p); else blank.push(r);
+const list = [...months.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([key, p]) => ({ key, p }));
+const columns = [...d3.group(list, m => m.p.year)].map(([year, inYear]) => {
+  const quarters = [...d3.group(inYear, m => m.p.quarter)].map(([q, ms]) => ({
+    label: ms[0].p.quarterText,
+    children: [...ms.map(m => ({ label: `${m.p.month}月`, key: m.key })), ...(set["四半期の計"] && ms.length > 1 ? [{ label: "計", key: `${year}Q${q}` }] : [])],
+  }));
+  return { label: inYear[0].p.yearText, children: [...quarters, { label: "年度計", key: `${year}`, emphasis: true }] };
+});
+const show = v => v == null ? "" : num(v);
+const leaf = c => { if (c.children) c.children.forEach(leaf); else c.format = show; };
+columns.forEach(leaf);
+
+// ---- 行：1 回だけ走査して、項目ごとに月・四半期・年度へ足す ----
+const rows = order ? [...ctx.data.rows].sort((a, b) => (a[order.name] ?? Infinity) - (b[order.name] ?? Infinity)) : ctx.data.rows;
+const add = (node, r) => {
+  node.source.push(r);
+  const p = periods.get(r), v = r[val.name];
+  if (!p || v == null) return;
+  for (const k of [`${p.calendarYear}-${pad(p.month)}`, `${p.year}Q${p.quarter}`, `${p.year}`]) node.values[k] = (node.values[k] ?? 0) + v;
+};
+const create = name => ({ name, values: {}, source: [], kids: new Map() });
+const label = (r, c) => r[c.name] == null || r[c.name] === "" ? "（空白）" : ctx.format(r[c.name], c.name);
+const all = create(TOTAL);
+for (const r of rows) {
+  add(all, r);
+  let node = all;
+  for (const c of items) {
+    const name = label(r, c);
+    if (!node.kids.has(name)) node.kids.set(name, create(name));
+    add(node = node.kids.get(name), r);
+  }
+}
+const flat = (n, level) => [{ names: [[n.name, level]], values: n.values, source: n.source }, ...[...n.kids.values()].flatMap(k => flat(k, level + 1))];
+const body = [...all.kids.values()].flatMap(n => flat(n, 0));
+if (TOTAL) body.push({ names: [TOTAL], kind: "total", values: all.values });
+
+// ---- 数値の表記：単位は表全体で 1 つ（いちばん大きい年度計から決める）。負の数は △ ----
+const big = d3.max([all, ...all.kids.values()], n => d3.max(Object.values(n.values), Math.abs)) || 0;
+const unit = ctx.unit(big, { column: val.name, fixed: big >= 1e9 ? "百万" : big >= 1e6 ? "千" : "なし" });
+const num = v => { const n = Math.round(v / unit.divisor) || 0; return (n < 0 ? "△" : "") + Math.abs(n).toLocaleString("ja-JP"); };
+ctx.table({
+  rowHeaders: [items.map(c => c.name).join("・")],
+  columns,
+  rows: body,
+  unit: unit.text ? `（${unit.text}）` : "",
+  note: blank.length ? `日付が空白の ${blank.length.toLocaleString("ja-JP")} 行は含みません` : "",
+  look: LOOKS[set["見た目"]],
+  lines: set["縦の罫線"] ? "grid" : "rows",
+});
 ```
 
 ## ダンベル
